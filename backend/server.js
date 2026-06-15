@@ -132,7 +132,7 @@ const checkFeedbackWindow = (req, res, next) => {
 const cleanupOldOrders = async () => {
   try {
     const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+    oneWeekAgo.setDate(oneWeekAgo.getDate() - 3);
     await prisma.orderItem.deleteMany({ where: { order: { createdAt: { lt: oneWeekAgo }, isPaid: true } } });
     const deleted = await prisma.order.deleteMany({ where: { createdAt: { lt: oneWeekAgo }, isPaid: true } });
     if (deleted.count > 0) console.log(`🧹 Adatbázis karbantartás: ${deleted.count} régi, kifizetett rendelés törölve.`);
