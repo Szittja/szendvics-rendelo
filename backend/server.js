@@ -9,6 +9,10 @@ const { z } = require('zod');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 
+import { Resend } from 'resend';
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
 const prisma = new PrismaClient();
 const app = express();
 app.use(cors());
@@ -435,17 +439,16 @@ app.post('/api/forgot-password', async (req, res) => {
       data: { resetToken, resetTokenExpiry }
     });
 
-    // 3. Link összeállítása és e-mail küldése
+    // 3. Link összeállítása és e-mail küldése Resenddel
     const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
     
-    const mailOptions = {
-      // 🛑 FONTOS: Itt a Brevo fiókodhoz tartozó e-mail címnek kell lennie!
-      from: '"Szendvics Szerda" <szittja21@gmail.com>', 
-      to: user.email,
+    const { error } = await resend.emails.send({
+      from: 'Szendvics Szerda <onboarding@resend.dev>', // Teszteléshez tökéletes, élesben majd saját domain jöhet
+      to: [user.email],
       subject: 'Jelszó visszaállítása - Szendvics Szerda',
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #ea580c;">Szia ${user.name}!</h2>
+          <h2 style="color: #ea580c;">Szia ${user.name || 'Felhasználó'}!</h2>
           <p>Valaki (remélhetőleg te) jelszó-visszaállítást kért a Szendvics Szerda fiókodhoz.</p>
           <p>A jelszavad megváltoztatásához kattints az alábbi gombra (a link 1 óráig érvényes):</p>
           <div style="text-align: center; margin: 30px 0;">
@@ -454,14 +457,18 @@ app.post('/api/forgot-password', async (req, res) => {
           <p style="color: #666; font-size: 14px;">Ha nem te kérted a visszaállítást, nyugodtan hagyd figyelmen kívül ezt az e-mailt, a jelszavad biztonságban van.</p>
         </div>
       `
-    };
+    });
 
-    await transporter.sendMail(mailOptions);
+    if (error) {
+      console.error("Resend hiba:", error);
+      return res.status(500).json({ error: "Belső szerverhiba történt az e-mail küldésekor." });
+    }
+
     res.json({ message: "Ha létezik ez az e-mail a rendszerünkben, elküldtük a visszaállítási linket!" });
 
   } catch (error) {
     console.error("Hiba az elfelejtett jelszó kérésnél:", error);
-    res.status(500).json({ error: "Belső szerverhiba történt az e-mail küldésekor." });
+    res.status(500).json({ error: "Belső szerverhiba történt." });
   }
 });
 
