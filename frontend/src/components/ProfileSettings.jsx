@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { styles } from '../styles';
 import { toast } from 'react-hot-toast';
 
 function ProfileSettings({ user, setUser, setIsProfileView, isSubscribed, subscribeToPush, unsubscribeFromPush }) {
@@ -47,55 +46,75 @@ function ProfileSettings({ user, setUser, setIsProfileView, isSubscribed, subscr
   };
 
   return (
-    <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-      <h2 style={styles.textMain}>⚙️ Profil Beállítások</h2>
-      <div style={styles.card}>
-        <form onSubmit={handleUpdateProfile} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+    <div className="max-w-xl mx-auto text-left">
+      
+      {/* FEJLÉC ÉS VISSZA GOMB */}
+      <div className="flex items-center justify-center relative mb-12 px-1">
+        <h2 className="text-6xl sm:text-7xl font-black m-0 text-center uppercase tracking-tight" style={{ color: 'var(--text-main)' }}>
+          Profil Beállítások
+        </h2>
+        <button 
+          onClick={() => setIsProfileView(false)} 
+          className="absolute right-0 flex items-center gap-2 text-lg sm:text-xl font-bold bg-transparent border-none cursor-pointer hover:opacity-70 transition-opacity p-0"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+            <path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" />
+          </svg>
+          Vissza
+        </button>
+      </div>
+      
+      {/* ŰRLAP KÁRTYA */}
+      <div className="p-6 sm:p-8 rounded-[2rem] border shadow-sm transition-colors bg-[var(--bg-card)] border-[var(--border-color)]">
+        <form onSubmit={handleUpdateProfile} className="flex flex-col gap-6">
+          
           <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold', color: 'var(--text-muted)' }}>Név</label>
-            <input type="text" value={editProfileName} onChange={e => setEditProfileName(e.target.value)} style={styles.input} placeholder="Pl. Kiss Péter" required />
-          </div>
-          <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold', color: 'var(--text-muted)' }}>E-mail cím</label>
-            <input type="email" value={editProfileEmail} onChange={e => setEditProfileEmail(e.target.value)} style={styles.input} required />
-          </div>
-          <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold', color: 'var(--text-muted)' }}>Új jelszó (Opcionális)</label>
-            <input type="password" value={editProfilePassword} onChange={e => setEditProfilePassword(e.target.value)} style={styles.input} placeholder="Csak akkor töltsd ki, ha módosítani akarod" />
+            <label className="block mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Név</label>
+            <input 
+              type="text" 
+              value={editProfileName} 
+              onChange={e => setEditProfileName(e.target.value)} 
+              placeholder="Pl. Kiss Péter" 
+              required 
+              className="w-full p-4 rounded-xl border border-[var(--border-color)] font-medium focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow bg-[var(--bg-input)] text-[var(--text-main)]"
+            />
           </div>
           
-          <button type="submit" disabled={isLoading} style={{ ...styles.btnSuccess, marginTop: '10px', padding: '14px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-            {isLoading ? <span className="spinner" style={{ width: '20px', height: '20px', borderTopColor: 'white' }}></span> : '💾 Mentés'}
-          </button>
+          <div>
+            <label className="block mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">E-mail cím</label>
+            <input 
+              type="email" 
+              value={editProfileEmail} 
+              onChange={e => setEditProfileEmail(e.target.value)} 
+              required 
+              className="w-full p-4 rounded-xl border border-[var(--border-color)] font-medium focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow bg-[var(--bg-input)] text-[var(--text-main)]"
+            />
+          </div>
+          
+          <div>
+            <label className="block mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Új jelszó (Opcionális)</label>
+            <input 
+              type="password" 
+              value={editProfilePassword} 
+              onChange={e => setEditProfilePassword(e.target.value)} 
+              placeholder="Csak akkor töltsd ki, ha módosítani akarod" 
+              className="w-full p-4 rounded-xl border border-[var(--border-color)] font-medium focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow bg-[var(--bg-input)] text-[var(--text-main)]"
+            />
+          </div>
+          
+          <div className="pt-2">
+            <button 
+              type="submit" 
+              disabled={isLoading} 
+              className="w-full disabled:opacity-70 text-white font-bold py-4 px-4 rounded-xl transition-colors shadow-sm flex justify-center items-center text-lg bg-[var(--action-primary)] hover:bg-[var(--action-hover)]"
+            >
+              {isLoading ? <span className="spinner" style={{ width: '24px', height: '24px', borderTopColor: 'white' }}></span> : 'Adatok mentése'}
+            </button>
+          </div>
+
         </form>
-
-        <div style={{ marginTop: '30px', padding: '15px', borderTop: '1px solid var(--border-color)' }}>
-          <h4 style={{ margin: '0 0 10px 0', color: 'var(--text-main)' }}>Értesítések beállítása</h4>
-          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '15px' }}>
-            Kapj azonnali jelzést a böngésződben vagy a telefonodon a rendeléseid állapotáról, illetve esetleges fizetési elmaradásokról.
-          </p>
-          <button 
-            type="button"
-            onClick={isSubscribed ? unsubscribeFromPush : subscribeToPush} 
-            style={{ 
-              background: isSubscribed ? '#ef4444' : '#3b82f6', 
-              color: 'white', 
-              border: 'none', 
-              padding: '10px 16px', 
-              borderRadius: '8px', 
-              fontSize: '14px', 
-              fontWeight: 'bold', 
-              cursor: 'pointer', 
-              transition: '0.2s',
-              width: '100%'
-            }}
-          >
-            {isSubscribed ? '🔕 Értesítések kikapcsolása' : '🔔 Értesítések bekapcsolása'}
-          </button>
-        </div>
-
       </div>
-      <button onClick={() => setIsProfileView(false)} style={{ ...styles.btnPrimary, background: '#64748b', boxShadow: 'none', marginTop: '15px' }}>⬅️ Vissza a rendeléshez</button>
     </div>
   );
 }

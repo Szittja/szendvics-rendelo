@@ -1,144 +1,212 @@
 import { useState } from 'react';
-import { styles } from '../styles';
-import { toast, Toaster } from 'react-hot-toast';
+import { toast } from 'react-hot-toast'; 
 
 function Login({ onLoginSuccess }) {
-  const [isLoginView, setIsLoginView] = useState(true);
+  // 🛑 JAVÍTÁS: Kicseréltük az isLoginView-t egy 3-állapotú változóra
+  const [view, setView] = useState('login'); // Lehet: 'login', 'register', 'forgot'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-    const handleLogin = async (e) => {
-        e.preventDefault();
-        setIsLoading(true);
-        
-        try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/login`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password })
-        });
+  const handleLogin = async (e) => {
+    if (e) e.preventDefault(); 
+    setIsLoading(true);
+    
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/login`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        localStorage.setItem('sandwichToken', data.token);
+        toast.success("Sikeres bejelentkezés!"); 
+        onLoginSuccess(data.user); 
+      } else { 
+        toast.error(data.error); 
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  const handleRegister = async (e) => {
+    if (e) e.preventDefault();
+    if (!name || !email || !password) {
+      toast.error("Kérlek, tölts ki minden mezőt!"); 
+      return;
+    }
+    
+    setIsLoading(true);
+
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/register`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password }) 
+      });
+      if (res.ok) {
+        toast.success("Sikeres regisztráció! Jelentkezz be."); 
+        setView('login');
+        setName(''); setPassword('');
+      } else {
         const data = await res.json();
-        if (res.ok) {
-            localStorage.setItem('sandwichToken', data.token);
-            toast.success("Sikeres bejelentkezés!"); 
-            onLoginSuccess(data.user); 
-        } else { 
-            toast.error(data.error); 
-        }
-        } finally {
-        setIsLoading(false);
-        }
+        toast.error(data.error); 
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 🛑 ÚJ FÜGGVÉNY: Jelszó visszaállítás kezelése
+  const handleForgotPassword = async (e) => {
+    if (e) e.preventDefault();
+    if (!email) {
+      toast.error("Kérlek, add meg az e-mail címed!");
+      return;
     }
 
-    const handleRegister = async () => {
-        if (!name || !email || !password) {
-          toast.error("Kérlek, tölts ki minden mezőt!"); 
-          return;
-        }
-        
-        setIsLoading(true);
+    setIsLoading(true);
+    try {
+      // Itt hívjuk a backend végpontodat. A pontos URL-t majd igazítsd a backendhez!
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/forgot-password`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      
+      if (res.ok) {
+        toast.success("Ha létezik ez az e-mail, elküldtük a visszaállítási linket!");
+        setView('login'); // Visszadobjuk a login képernyőre
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Hiba történt a kérés során.");
+      }
+    } catch (err) {
+      toast.error("Hálózati hiba történt!");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-        try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/register`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, email, password }) 
-        });
-        if (res.ok) {
-            toast.success("Sikeres regisztráció! Jelentkezz be."); 
-            setIsLoginView(true);
-            setName(''); setPassword('');
-        } else {
-            const data = await res.json();
-            toast.error(data.error); 
-        }
-        } finally {
-        setIsLoading(false);
-        }
-    };
+  const handleSubmit = (e) => {
+    if (e) e.preventDefault();
+    if (view === 'login') handleLogin();
+    else if (view === 'register') handleRegister();
+    else handleForgotPassword();
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSubmit();
+    }
+  };
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-main)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: '"Inter", "Segoe UI", sans-serif' }}>
+    <div className="min-h-screen flex items-center justify-center p-4 transition-colors" style={{ backgroundColor: 'var(--bg-main)', fontFamily: '"Inter", "Segoe UI", sans-serif' }}>
       
-      <Toaster 
-        position="top-center" 
-        reverseOrder={false} 
-        toastOptions={{
-          style: {
-            background: 'var(--bg-card)',
-            color: 'var(--text-main)',
-            border: '1px solid var(--border-color)',
-          },
-          success: {
-            iconTheme: {
-              primary: '#10b981',
-              secondary: 'var(--bg-card)',
-            },
-          },
-          error: {
-            iconTheme: {
-              primary: '#ef4444',
-              secondary: 'var(--bg-card)',
-            },
-          },
-        }}
-      />
-
-      <div style={styles.loginContainer}>
-        <div style={styles.loginHeader}>
-          <h2 style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            gap: '12px', 
-            color: 'var(--text-main)', 
-            width: '100%', 
-            margin: '0 0 25px 0',
-            fontSize: '40px', 
-            fontWeight: 'bold',
-            flexWrap: 'wrap', 
-            textAlign: 'center'
-          }}>
+      <div className="w-full max-w-md p-8 sm:p-10 rounded-[2rem] border shadow-xl transition-colors" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+        
+        <div className="text-center mb-10">
+          <h2 className="flex items-center justify-center gap-4 w-full m-0 mb-4 font-black uppercase tracking-tighter flex-wrap leading-none" style={{ color: 'var(--brand-primary)' }}>
             <img 
               src="/icon-192.png" 
               alt="Logó" 
-              style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover' }} 
+              className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-md"
             />
-            <span>
-              Szendvics Szerda
-            </span>
+            <span className="text-4xl sm:text-5xl">Szendvics Szerda</span>
           </h2>
-          <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '15px' }}>Üdvözlünk! Jelentkezz be a rendeléshez.</p>
+          <p className="m-0 text-base sm:text-lg font-bold" style={{ color: 'var(--text-muted)' }}>
+            {view === 'login' && 'Jelentkezz be a rendeléshez.'}
+            {view === 'register' && 'Hozd létre a fiókod.'}
+            {view === 'forgot' && 'Add meg az e-mail címed a visszaállításhoz.'}
+          </p>
         </div>
 
-        {isLoginView ? (
-          <>
-            <input type="email" placeholder="E-mail cím" value={email} onChange={e => setEmail(e.target.value)} style={styles.input} />
-            <input type="password" placeholder="Jelszó" value={password} onChange={e => setPassword(e.target.value)} style={styles.input} onKeyDown={e => { if (e.key === 'Enter') handleLogin(e); }}/>
-            <button 
-                onClick={handleLogin} 
-                disabled={isLoading}
-                style={{ ...styles.btnSuccess, width: '100%', padding: '16px', fontSize: '16px', marginTop: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', ...(isLoading ? { opacity: 0.7, cursor: 'not-allowed' } : {}) }}
-            >
-                {isLoading ? <span className="spinner"></span> : 'Bejelentkezés'}
-            </button>
-            <p onClick={() => setIsLoginView(false)} style={{ textAlign: 'center', fontSize: '14px', color: '#6366f1', fontWeight: 'bold', cursor: 'pointer', marginTop: '15px' }}>Nincs még fiókod? Regisztrálj itt!</p>
-          </>
-        ) : (
-          <>
-            <input type="text" placeholder="Teljes neved (pl. Teszt Elek)" value={name} onChange={e => setName(e.target.value)} style={styles.input} />
-            <input type="email" placeholder="E-mail cím" value={email} onChange={e => setEmail(e.target.value)} style={styles.input} />
-            <input type="password" placeholder="Jelszó" value={password} onChange={e => setPassword(e.target.value)} style={styles.input} />
-            <button 
-                onClick={handleRegister} 
-                disabled={isLoading}
-                style={{ ...styles.btnSuccess, width: '100%', padding: '16px', fontSize: '16px', marginTop: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', ...(isLoading ? { opacity: 0.7, cursor: 'not-allowed' } : {}) }}
-            >
-                {isLoading ? <span className="spinner"></span> : 'Regisztráció'}
-            </button>
-            <p onClick={() => setIsLoginView(true)} style={{ textAlign: 'center', fontSize: '14px', color: '#6366f1', fontWeight: 'bold', cursor: 'pointer', marginTop: '15px' }}>Már van fiókod? Jelentkezz be!</p>
-          </>
-        )}
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          {view === 'register' && (
+            <input 
+              type="text" 
+              placeholder="Teljes neved (pl. Teszt Elek)" 
+              value={name} 
+              onChange={e => setName(e.target.value)} 
+              onKeyDown={handleKeyDown}
+              autoComplete="name"
+              className="w-full p-4 text-lg rounded-xl border font-bold focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow"
+              style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+            />
+          )}
+          
+          <input 
+            type="email" 
+            placeholder="E-mail cím" 
+            value={email} 
+            onChange={e => setEmail(e.target.value)} 
+            onKeyDown={handleKeyDown}
+            autoComplete="email"
+            className="w-full p-4 text-lg rounded-xl border font-bold focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow"
+            style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+          />
+          
+          {/* A jelszó mező elrejtése az elfelejtett jelszó nézetben */}
+          {view !== 'forgot' && (
+            <div className="relative">
+              <input 
+                type="password" 
+                placeholder="Jelszó" 
+                value={password} 
+                onChange={e => setPassword(e.target.value)} 
+                onKeyDown={handleKeyDown}
+                autoComplete={view === 'login' ? "current-password" : "new-password"}
+                className="w-full p-4 text-lg rounded-xl border font-bold focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow"
+                style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+              />
+              {/* Apró elfelejtett jelszó link a beviteli mező alatt (csak login nézetben) */}
+              {view === 'login' && (
+                <div className="text-right mt-2">
+                  <span 
+                    onClick={() => setView('forgot')}
+                    className="text-sm font-bold cursor-pointer transition-opacity hover:opacity-75"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Elfelejtetted a jelszavad?
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          
+          <button 
+            type="submit"
+            disabled={isLoading}
+            className="w-full mt-4 disabled:opacity-70 text-white font-bold py-4 px-4 rounded-xl transition-colors shadow-sm flex justify-center items-center gap-2 text-xl bg-[var(--action-primary)] hover:bg-[var(--action-hover)]"
+          >
+            {isLoading ? (
+              <span className="spinner" style={{ width: '24px', height: '24px', borderTopColor: 'white' }}></span>
+            ) : (
+              view === 'login' ? 'Bejelentkezés' : 
+              view === 'register' ? 'Regisztráció' : 
+              'Új jelszó kérése'
+            )}
+          </button>
+        </form>
+
+        <div className="mt-8 text-center border-t pt-6" style={{ borderColor: 'var(--border-color)' }}>
+          <p className="text-base font-bold m-0" style={{ color: 'var(--text-main)' }}>
+            {view === 'login' && (
+              <>Nincs még fiókod? <span onClick={() => setView('register')} className="cursor-pointer transition-opacity hover:opacity-75" style={{ color: 'var(--brand-primary)' }}>Regisztrálj itt!</span></>
+            )}
+            {view === 'register' && (
+              <>Már van fiókod? <span onClick={() => setView('login')} className="cursor-pointer transition-opacity hover:opacity-75" style={{ color: 'var(--brand-primary)' }}>Jelentkezz be!</span></>
+            )}
+            {view === 'forgot' && (
+              <span onClick={() => setView('login')} className="cursor-pointer transition-opacity hover:opacity-75" style={{ color: 'var(--text-muted)' }}>
+                Vissza a bejelentkezéshez
+              </span>
+            )}
+          </p>
+        </div>
+
       </div>
     </div>
   );

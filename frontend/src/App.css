@@ -1,30 +1,64 @@
-/* ☀️ VILÁGOS MÓD (Alapértelmezett) */
-:root {
-  --bg-main: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
-  --bg-header: white;
-  --bg-card: white;
-  --bg-input: #f8fafc;
-  --text-main: #1e293b;
-  --text-muted: #64748b;
-  --border-color: #e2e8f0;
-  --bg-warning: #fef3c7;
-  --border-warning: #fde68a;
-  --text-warning: #92400e;
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+/* 1. TAILWIND MOTOR BEÁLLÍTÁSA (Rákötjük az új Compmarket változóinkra) */
+@theme {
+  --color-page: var(--bg-main);
+  --color-card: var(--bg-card);
+  --color-input: var(--bg-input);
+  --color-border-subtle: var(--border-color);
+  --color-text-main: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  
+  /* Compmarket Arculati Színek */
+  --color-brand: var(--brand-primary);
+  --color-action: var(--action-primary);
+  --color-action-hover: var(--action-hover);
 }
 
-/* 🌙 SÖTÉT MÓD */
+/* ☀️ VILÁGOS MÓD (Letisztult, professzionális) */
+:root {
+  --bg-main: #f8fafc;
+  --bg-header: #ffffff;
+  --bg-card: #ffffff;
+  --bg-input: #f1f5f9;
+  --text-main: #0f172a; /* Határozott, majdnem fekete szöveg */
+  --text-muted: #64748b;
+  --border-color: #e2e8f0;
+  
+  --bg-warning: #fff7ed;
+  --border-warning: #fdba74;
+  --text-warning: #c2410c;
+  
+  /* COMPMARKET MÁRKASZÍNEK */
+  --brand-primary: #ea580c; /* Compmarket Narancs a kiemelésekhez */
+  --action-primary: #334155; /* Antracit szürke a fő gombokhoz (Pl. Kosárba, Mentés) */
+  --action-hover: #0f172a;   /* Sötétebb antracit hover (rámutatás) esetén */
+}
+
+/* 🌙 SÖTÉT MÓD (Mély, elegáns éjkék-palaszürke beütéssel) */
 [data-theme='dark'] {
-  --bg-main: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  --bg-main: #0f172a; /* Nem koromfekete, hanem elegáns sötétpala */
   --bg-header: #1e293b;
   --bg-card: #1e293b;
   --bg-input: #334155;
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
   --border-color: #334155;
-  --bg-warning: #422006;     /* Sötétbarna háttér */
-  --border-warning: #78350f; /* Sötétebb barna keret */
-  --text-warning: #fcd34d;   /* Világossárga, jól olvasható szöveg */
+  
+  --bg-warning: #431407;
+  --border-warning: #9a3412;
+  --text-warning: #fdba74;
+  
+  /* COMPMARKET MÁRKASZÍNEK SÖTÉT MÓDBAN */
+  --brand-primary: #f97316; /* Picit élénkebb narancs, hogy "világítson" a sötétben */
+  --action-primary: #475569; /* Világosabb antracit gombok a megfelelő kontrasztért */
+  --action-hover: #64748b;
 }
+
+/* ==========================================================================
+   INNENTŐL LEFELÉ A TE EREDETI KÓDOD VAN, AMIT ÉRINTETLENÜL HAGYTAM
+   ========================================================================== */
 
 .counter {
   font-size: 16px;
@@ -210,6 +244,7 @@
     border-right-color: var(--border);
   }
 }
+
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
@@ -220,6 +255,7 @@ input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+
 /* --- MOBIL NÉZET (Alapértelmezett) --- */
 .user-layout {
   display: flex !important;
@@ -253,10 +289,11 @@ input[type="number"] {
   .section-kosar {
     grid-column: 2;
     grid-row: 1 / span 2; 
-    position: sticky;
-    top: 110px;
+    /*position: sticky;
+    top: 110px;*/
   }
 }
+
 /* --- PÖRGŐ TÖLTÉS ANIMÁCIÓ (SPINNER) --- */
 @keyframes spin {
   0% { transform: rotate(0deg); }
@@ -295,11 +332,11 @@ input[type="number"] {
 }
 
 .skeleton-wrapper {
-  background: white;
+  background: var(--bg-card);
   border-radius: 16px;
   padding: 20px;
   box-shadow: 0 4px 6px rgba(0,0,0,0.02);
-  border: 1px solid #f1f5f9;
+  border: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   gap: 15px;
@@ -307,7 +344,7 @@ input[type="number"] {
 
 .skeleton-element {
   animation: shimmer 2s infinite linear;
-  background: linear-gradient(to right, #f1f5f9 4%, #e2e8f0 25%, #f1f5f9 36%);
+  background: linear-gradient(to right, var(--bg-input) 4%, var(--border-color) 25%, var(--bg-input) 36%);
   background-size: 1000px 100%;
   border-radius: 8px;
 }

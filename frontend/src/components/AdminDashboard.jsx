@@ -1,14 +1,11 @@
 import { useState, useEffect } from 'react';
-import { styles } from '../styles';
 import { toast } from 'react-hot-toast';
 
 function AdminDashboard({ user, sandwiches, loadSandwiches }) {
   const [adminOrders, setAdminOrders] = useState([]);
   const [adminSummary, setAdminSummary] = useState(null);
   const [adminUsers, setAdminUsers] = useState([]);
-  
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(true);
-
   const [expandedSandwiches, setExpandedSandwiches] = useState({});
   const [newSandwichName, setNewSandwichName] = useState('');
   const [newSandwichPrice, setNewSandwichPrice] = useState('');
@@ -19,10 +16,7 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('sandwichToken');
-    return {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
-    };
+    return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
   };
 
   const getThisMonday = () => {
@@ -121,6 +115,48 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
     } catch(err) { toast.error("Hiba a frissítésnél!"); }
   };
 
+  const handleToggleActive = async (sandwich) => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/sandwiches/${sandwich.id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ 
+          name: sandwich.name, 
+          price: sandwich.price, 
+          isActive: !sandwich.isActive 
+        })
+      });
+      if (res.ok) {
+        toast.success(sandwich.isActive ? "Szendvics inaktiválva! ❌" : "Szendvics aktiválva! ✅");
+        loadSandwiches();
+      } else {
+        toast.error("Hiba az állapot módosításakor!");
+      }
+    } catch(err) {
+      toast.error("Szerverhiba az állapotváltásnál!");
+    }
+  };
+
+  const handleDeleteSandwich = async (id) => {
+    if (!window.confirm('Biztosan törölni szeretnéd ezt a szendvicset?')) return;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/sandwiches/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+      if (res.ok) {
+        toast.success("Szendvics sikeresen törölve!");
+        loadSandwiches();
+      } else {
+        toast.error("Védett adat! ⚠️ Ezt a szendvicset már rendelték, ezért nem törölhető. Kérlek, kattints a ✅ ikonra a neve mellett, és tedd inaktívvá!", {
+          duration: 6000, 
+        });
+      }
+    } catch(err) {
+      toast.error("Szerverhiba a törlés során!");
+    }
+  };
+
   const handleAdminDeleteOrder = async (orderId) => {
     if (!window.confirm('Biztosan törölni szeretnéd ezt a rendelést? Ez a művelet nem vonható vissza!')) return;
     try {
@@ -141,150 +177,223 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
   };
 
   return (
-    <div style={styles.gridContainer}>
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
       {isLoadingAdmin ? (
-        <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '50vh', width: '100%', color: 'var(--text-muted)' }}>
-          <span className="spinner" style={{ borderTopColor: '#4f46e5', width: '50px', height: '50px', marginBottom: '20px' }}></span>
-          <h2 style={{ color: 'var(--text-muted)' }}>Admin adatok szinkronizálása...</h2>
+        <div className="col-span-1 lg:col-span-3 flex flex-col items-center justify-center min-h-[50vh] w-full">
+          <span className="spinner mb-5" style={{ borderTopColor: 'var(--brand-primary)', width: '50px', height: '50px' }}></span>
+          <h2 className="text-xl font-bold text-[var(--text-main)]">Admin adatok szinkronizálása...</h2>
         </div>
       ) : (
         <>
-          <div style={styles.gridColumnMain}>
-            <h2 style={styles.textMain}>📊 Eheti Összesített Beszerzés</h2>
-            {adminSummary && (
-              <div style={{ ...styles.card, background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
-                <ul style={{ paddingLeft: '0', fontSize: '16px', lineHeight: '2', listStyle: 'none' }}>
-                  {Object.entries(getDetailedSummary()).map(([sandwichName, data]) => (
-                    <li key={sandwichName} style={{ marginBottom: '10px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ color: 'var(--text-main)' }}><b>{data.total} db</b> - {sandwichName}</span>
-                        <button onClick={() => setExpandedSandwiches(prev => ({ ...prev, [sandwichName]: !prev[sandwichName] }))} style={{ background: '#3b82f6', color: 'white', border: 'none', padding: '4px 10px', borderRadius: '4px', cursor: 'pointer', fontSize: '13px' }}>
-                          {expandedSandwiches[sandwichName] ? '🔼 Bezár' : '🔽 Kik rendelték?'}
-                        </button>
-                      </div>
-                      {expandedSandwiches[sandwichName] && (
-                        <ul style={{ paddingLeft: '20px', marginTop: '5px', fontSize: '14px', color: 'var(--text-muted)', listStyleType: 'disc' }}>
-                          {Object.entries(data.buyers).map(([buyer, qty]) => (
-                            <li key={buyer}><b>{buyer}:</b> {qty} db</li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <h3 style={{ margin: '20px 0 0 0', color: 'var(--text-main)' }}>Mindösszesen: {adminSummary.totalQuantity} db szendvics | Összérték: {adminSummary.totalPrice} Ft</h3>
-              </div>
-            )}
-
-            <h2 style={{...styles.textMain, marginTop: '40px' }}>Részletes rendelési lista</h2>
-            {[...adminOrders]
-              .sort((a, b) => {
-                if (a.isPaid === b.isPaid) return 0; 
-                return a.isPaid ? 1 : -1; 
-              })
-              .map(order => (
-              <div key={order.id} style={{ ...styles.card, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: '15px' }}>
-                <div style={{ flex: '1 1 250px', minWidth: '200px' }}>
-                  <h3 style={{ margin: '0 0 5px 0', color: 'var(--text-main)' }}>{order.user?.name}</h3>
-                  <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{new Date(order.createdAt).toLocaleDateString('hu-HU')}</span>
-                  <ul style={{ marginTop: '10px', paddingLeft: '20px', color: 'var(--text-main)' }}>
-                    {order.items.map(i => <li key={i.id} style={{ marginBottom: '4px' }}>{i.quantity}x {i.sandwich?.name}</li>)}
+          {/* BAL OSZLOP: Rendelések és Statisztika */}
+          <div className="lg:col-span-2 flex flex-col gap-10">
+            
+            <section>
+              <h3 className="text-xl sm:text-2xl font-black mb-8 mt-0 flex items-center justify-center gap-4 uppercase tracking-tight text-[var(--text-main)]">
+                📊 Eheti Összesítés
+              </h3>
+              {adminSummary && (
+                <div className="p-6 sm:p-8 rounded-[2rem] border shadow-sm bg-[var(--bg-card)] border-[var(--border-color)]">
+                  <ul className="pl-0 m-0 text-base leading-loose list-none">
+                    {Object.entries(getDetailedSummary()).map(([sandwichName, data]) => (
+                      <li key={sandwichName} className="mb-4 pb-4 border-b last:border-0 last:pb-0 border-[var(--border-color)]">
+                        <div className="flex flex-wrap gap-3 justify-between items-center">
+                          <span className="text-[var(--text-main)]"><b className="text-lg">{data.total} db</b> - {sandwichName}</span>
+                          <button 
+                            onClick={() => setExpandedSandwiches(prev => ({ ...prev, [sandwichName]: !prev[sandwichName] }))} 
+                            className="bg-[var(--action-primary)] hover:bg-[var(--action-hover)] text-white border-none py-2 px-4 rounded-xl cursor-pointer text-sm font-bold transition-colors shadow-sm"
+                          >
+                            {expandedSandwiches[sandwichName] ? '🔼 Bezár' : '🔽 Kik rendelték?'}
+                          </button>
+                        </div>
+                        {expandedSandwiches[sandwichName] && (
+                          <ul className="pl-5 mt-3 text-sm list-disc text-[var(--text-muted)]">
+                            {Object.entries(data.buyers).map(([buyer, qty]) => (
+                              <li key={buyer}><b>{buyer}:</b> {qty} db</li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    ))}
                   </ul>
-                  {order.feedback && (
-                    <div style={{ marginTop: '10px', background: 'var(--bg-input)', borderLeft: '4px solid #ef4444', padding: '8px 12px', borderRadius: '4px', fontSize: '14px', color: '#ef4444', maxWidth: '100%' }}>
-                      ⚠️ <b>Probléma jelentve:</b> {order.feedback}
-                    </div>
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px', flex: '1 1 auto', minWidth: '150px' }}>
-                  <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--text-main)' }}>{order.totalPrice} Ft</div>
-                  <div style={{ display: 'flex', gap: '8px', width: '100%', justifyContent: 'flex-end' }}>
-                    <button 
-                      onClick={async () => {
-                        try {
-                          await fetch(`${import.meta.env.VITE_API_URL}/api/admin/orders/${order.id}/pay`, { method: 'PUT', headers: getAuthHeaders() });
-                          toast.success("Fizetési státusz módosítva!");
-                          loadAdminData();
-                        } catch(e) { toast.error("Hiba a mentésnél!"); }
-                      }} 
-                      style={{ ...styles.btnPrimary, background: order.isPaid ? '#10b981' : '#f59e0b', padding: '8px 12px', fontSize: '13px', margin: 0, boxShadow: 'none', flex: '1 1 auto', maxWidth: '120px' }}
-                    >
-                      {order.isPaid ? '✅ Fizetve' : '⏳ Tartozik'}
-                    </button>
-                    <button onClick={() => handleAdminDeleteOrder(order.id)} style={{ background: '#ef4444', color: 'white', border: 'none', padding: '8px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', display: 'flex', alignItems: 'center', margin: 0 }}>
-                      🗑️ Törlés
-                    </button>
+                  <div className="mt-6 pt-5 border-t font-black text-xl border-[var(--border-color)] text-[var(--text-main)]">
+                    Mindösszesen: <span className="text-[var(--brand-primary)]">{adminSummary.totalQuantity} db</span> | Összérték: <span>{adminSummary.totalPrice} Ft</span>
                   </div>
                 </div>
+              )}
+            </section>
+
+            <section>
+              <h3 className="text-xl sm:text-2xl font-black mb-8 mt-0 flex items-center justify-center gap-4 uppercase tracking-tight text-[var(--text-main)]">
+                📝 Rendelések
+              </h3>
+              <div className="flex flex-col gap-6">
+                {[...adminOrders]
+                  .sort((a, b) => {
+                    if (a.isPaid === b.isPaid) return 0; 
+                    return a.isPaid ? 1 : -1; 
+                  })
+                  .map(order => (
+                  <div key={order.id} className="p-6 sm:p-8 rounded-[2rem] border shadow-sm flex flex-col sm:flex-row justify-between items-start gap-6 transition-colors bg-[var(--bg-card)] border-[var(--border-color)] text-left w-full">
+    
+                    <div className="flex-1 w-full">
+                      <h3 className="m-0 text-xl font-bold text-[var(--text-main)]">{order.user?.name}</h3>
+                      <span className="text-sm font-medium text-[var(--text-muted)]">{new Date(order.createdAt).toLocaleDateString('hu-HU')}</span>
+                      <ul className="mt-4 pl-5 mb-0 font-medium text-[var(--text-main)] list-disc">
+                        {order.items.map(i => <li key={i.id} className="mb-1">{i.quantity}x {i.sandwich?.name}</li>)}
+                      </ul>
+                      {order.feedback && (
+                        <div className="mt-4 bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500 p-4 rounded-xl text-sm text-red-600 dark:text-red-400 font-medium">
+                          ⚠️ <b>Probléma jelentve:</b> {order.feedback}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 🛑 JAVÍTVA: Mobilon a gombok és az ár elrendezése */}
+                    <div className="flex flex-col items-start sm:items-end gap-4 w-full sm:w-auto mt-2 sm:mt-0 pt-4 sm:pt-0 border-t sm:border-0 border-[var(--border-color)]">
+                      <div className="text-2xl font-extrabold text-[var(--text-main)] w-full sm:text-right">{order.totalPrice} Ft</div>
+                      <div className="flex gap-2 w-full sm:w-auto">
+                        <button 
+                          onClick={async () => {
+                            try {
+                              await fetch(`${import.meta.env.VITE_API_URL}/api/admin/orders/${order.id}/pay`, { method: 'PUT', headers: getAuthHeaders() });
+                              toast.success("Fizetési státusz módosítva!");
+                              loadAdminData();
+                            } catch(e) { toast.error("Hiba a mentésnél!"); }
+                          }} 
+                          className={`flex-1 sm:flex-none text-white py-3 sm:py-2 px-4 rounded-xl text-sm font-bold transition-all shadow-sm ${order.isPaid ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'}`}
+                        >
+                          {order.isPaid ? '✅ Fizetve' : '⏳ Tartozik'}
+                        </button>
+                        <button 
+                          onClick={() => handleAdminDeleteOrder(order.id)} 
+                          className="bg-red-600 hover:bg-red-700 text-white py-3 sm:py-2 px-4 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center"
+                          title="Rendelés törlése"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                    </div>
+
+                  </div>
+                ))}
               </div>
-            ))}
+            </section>
+
           </div>
 
-          <div style={styles.gridColumnSide}>
-            <h2 style={styles.textMain}>🍔 Kínálat Módosítása</h2>
-            <div style={styles.card}>
-              <form onSubmit={handleAddSandwich} style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '25px', paddingBottom: '25px', borderBottom: '1px solid var(--border-color)' }}>
-                <h4 style={{ margin: 0, color: 'var(--text-main)' }}>Új tétel hozzáadása</h4>
-                <input type="text" placeholder="Szendvics neve" value={newSandwichName} onChange={e => setNewSandwichName(e.target.value)} required style={styles.input}/>
-                <input type="number" placeholder="Ára (Ft)" value={newSandwichPrice} onChange={e => setNewSandwichPrice(e.target.value)} required style={styles.input}/>
-                <button type="submit" style={styles.btnSuccess}>+ Mentés a kínálatba</button>
+          {/* JOBB OSZLOP: Kínálat */}
+          <div className="lg:col-span-1">
+            <h3 className="text-xl sm:text-2xl font-black mb-8 mt-0 flex items-center justify-center gap-4 uppercase tracking-tight text-[var(--text-main)]">
+              🍔 Kínálat
+            </h3>
+            <div className="p-6 sm:p-8 rounded-[2rem] border shadow-sm bg-[var(--bg-card)] border-[var(--border-color)]">
+              
+              <form onSubmit={handleAddSandwich} className="flex flex-col gap-4 mb-8 pb-8 border-b border-[var(--border-color)]">
+                <h4 className="m-0 text-lg font-bold text-[var(--text-main)]">Új tétel hozzáadása</h4>
+                <input 
+                  type="text" placeholder="Szendvics neve" value={newSandwichName} onChange={e => setNewSandwichName(e.target.value)} required 
+                  className="p-4 rounded-xl border font-medium focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-main)]"
+                />
+                <input 
+                  type="number" placeholder="Ára (Ft)" value={newSandwichPrice} onChange={e => setNewSandwichPrice(e.target.value)} required 
+                  className="p-4 rounded-xl border font-medium focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-main)]"
+                />
+                <button type="submit" className="text-white font-bold py-4 px-4 rounded-xl transition-colors shadow-sm bg-[var(--action-primary)] hover:bg-[var(--action-hover)]">
+                  + Mentés a kínálatba
+                </button>
               </form>
 
-              <h4 style={{ marginBottom: '15px', color: 'var(--text-main)' }}>Jelenlegi Finomságok</h4>
-              {sandwiches.map(sw => (
-                <div key={sw.id} style={{ padding: '12px', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '10px', background: sw.isActive ? 'var(--bg-card)' : 'var(--bg-input)', opacity: sw.isActive ? 1 : 0.7 }}>
-                  {editingSandwichId === sw.id ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <input type="text" value={editSandwichName} onChange={e => setEditSandwichName(e.target.value)} style={styles.input} />
-                      <input type="number" value={editSandwichPrice} onChange={e => setEditSandwichPrice(e.target.value)} style={styles.input} />
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-main)' }}>
-                        <input type="checkbox" checked={editSandwichIsActive} onChange={e => setEditSandwichIsActive(e.target.checked)} style={{ width: '20px', height: '20px' }}/>
-                        Elérhető a kínálatban (Aktív)
-                      </label>
-                      <div style={{ display: 'flex', gap: '5px' }}>
-                        <button onClick={() => handleUpdateSandwich(sw.id)} style={{ ...styles.btnSuccess, flex: 1, padding: '6px' }}>Mentés</button>
-                        <button onClick={() => setEditingSandwichId(null)} style={{ ...styles.btnDanger, flex: 1, padding: '6px' }}>Mégse</button>
+              <h4 className="mb-5 text-lg font-bold text-[var(--text-main)]">Jelenlegi Finomságok</h4>
+              <div className="flex flex-col gap-4">
+                {sandwiches.map(sw => (
+                  <div key={sw.id} className={`p-5 border rounded-2xl transition-all shadow-sm ${sw.isActive ? 'bg-[var(--bg-card)]' : 'bg-[var(--bg-input)]'} border-[var(--border-color)]`}>
+                    {editingSandwichId === sw.id ? (
+                      <div className="flex flex-col gap-3">
+                        <input 
+                          type="text" value={editSandwichName} onChange={e => setEditSandwichName(e.target.value)} 
+                          className="p-3 rounded-xl border focus:ring-2 focus:ring-[var(--brand-primary)] outline-none bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-main)]"
+                        />
+                        <input 
+                          type="number" value={editSandwichPrice} onChange={e => setEditSandwichPrice(e.target.value)} 
+                          className="p-3 rounded-xl border focus:ring-2 focus:ring-[var(--brand-primary)] outline-none bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-main)]"
+                        />
+                        <div className="flex gap-2 mt-2">
+                          <button onClick={() => handleUpdateSandwich(sw.id)} className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 px-3 rounded-xl text-sm font-bold transition-colors shadow-sm">Mentés</button>
+                          <button onClick={() => setEditingSandwichId(null)} className="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 px-3 rounded-xl text-sm font-bold transition-colors shadow-sm">Mégse</button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ color: 'var(--text-main)' }}>
-                        <b>{sw.name}</b> {sw.isActive ? '✅' : '❌'}<br/>
-                        <span style={{ color: sw.isActive ? '#10b981' : 'var(--text-muted)' }}>{sw.price} Ft</span>
+                    ) : (
+                      <div className="flex flex-col">
+                        <div className="flex justify-between items-start mb-3">
+                          <div className="flex-1 text-[var(--text-main)]">
+                            <div className="flex items-center gap-2">
+                              <b className="block text-lg">{sw.name}</b>
+                              <button 
+                                onClick={() => handleToggleActive(sw)}
+                                className="text-xl bg-transparent border-none cursor-pointer hover:scale-125 transition-transform p-0 m-0 leading-none grayscale hover:grayscale-0"
+                                title={sw.isActive ? "Kattints az inaktiváláshoz" : "Kattints az aktiváláshoz"}
+                              >
+                                {sw.isActive ? '✅' : '❌'}
+                              </button>
+                            </div>
+                            <span className="font-bold mt-1 block" style={{ color: sw.isActive ? 'var(--brand-primary)' : 'var(--text-muted)' }}>{sw.price} Ft</span>
+                          </div>
+                        </div>
+                        <div className="flex gap-2 w-full mt-2">
+                          <button 
+                            onClick={() => { setEditingSandwichId(sw.id); setEditSandwichName(sw.name); setEditSandwichPrice(sw.price); setEditSandwichIsActive(sw.isActive); }} 
+                            className="flex-1 bg-[var(--action-primary)] hover:bg-[var(--action-hover)] text-white py-2 px-3 rounded-xl text-sm font-bold transition-all shadow-sm"
+                          >
+                            ✏️ Szerkesztés
+                          </button>
+                          <button 
+                            onClick={() => handleDeleteSandwich(sw.id)}
+                            className="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center"
+                            title="Szendvics törlése"
+                          >
+                            🗑️
+                          </button>
+                        </div>
                       </div>
-                      <button onClick={() => { setEditingSandwichId(sw.id); setEditSandwichName(sw.name); setEditSandwichPrice(sw.price); setEditSandwichIsActive(sw.isActive); }} style={{ ...styles.btnPrimary, padding: '6px 12px', fontSize: '13px', background: '#f59e0b' }}>Szerkesztés</button>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div style={{ width: '100%', marginTop: '40px', gridColumn: '1 / -1' }}>
-            <h2 style={styles.textMain}>👥 Regisztrált Felhasználók</h2>
-            <div style={{ ...styles.card, overflowX: 'auto' }}>
-              <table style={{ width: '100%', minWidth: '600px', borderCollapse: 'collapse', textAlign: 'left' }}>
+          {/* ALSÓ RÉSZ: Felhasználók */}
+          <div className="col-span-1 lg:col-span-3 mt-8">
+            <h3 className="text-xl sm:text-2xl font-black mb-8 mt-0 flex items-center justify-center gap-4 uppercase tracking-tight text-[var(--text-main)]">
+              👥 Regisztrált Felhasználók
+            </h3>
+            <div className="overflow-x-auto rounded-[2rem] border shadow-sm p-2 sm:p-6 bg-[var(--bg-card)] border-[var(--border-color)]">
+              <table className="w-full min-w-[600px] text-left border-collapse">
                 <thead>
-                  <tr style={{ borderBottom: '2px solid var(--border-color)', color: 'var(--text-muted)' }}>
-                    <th style={{ padding: '12px' }}>Név</th>
-                    <th style={{ padding: '12px' }}>E-mail cím</th>
-                    <th style={{ padding: '12px' }}>Szerepkör</th>
-                    <th style={{ padding: '12px', textAlign: 'right' }}>Műveletek</th>
+                  <tr className="border-b-2 border-[var(--border-color)] text-[var(--text-muted)]">
+                    <th className="p-4 font-bold">Név</th>
+                    <th className="p-4 font-bold">E-mail cím</th>
+                    <th className="p-4 font-bold">Szerepkör</th>
+                    <th className="p-4 font-bold text-right">Műveletek</th>
                   </tr>
                 </thead>
                 <tbody>
                   {adminUsers.map(u => (
-                    <tr style={{ borderBottom: '1px solid var(--border-color)' }} key={u.id}>
-                      <td style={{ padding: '12px', fontWeight: 'bold', color: 'var(--text-main)' }}>{u.name || '-'}</td>
-                      <td style={{ padding: '12px', color: 'var(--text-muted)' }}>{u.email}</td>
-                      <td style={{ padding: '12px' }}>
-                        <span style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: 'bold', background: u.role === 'ADMIN' ? 'rgba(59, 130, 246, 0.2)' : 'var(--bg-input)', color: u.role === 'ADMIN' ? '#3b82f6' : 'var(--text-muted)' }}>
+                    <tr className="border-b last:border-0 hover:bg-[var(--bg-input)] transition-colors border-[var(--border-color)]" key={u.id}>
+                      <td className="p-4 font-bold text-lg text-[var(--text-main)]">{u.name || '-'}</td>
+                      <td className="p-4 font-medium text-[var(--text-muted)]">{u.email}</td>
+                      <td className="p-4">
+                        <span className={`px-4 py-2 rounded-xl text-xs font-bold ${u.role === 'ADMIN' ? 'bg-[var(--action-primary)] text-white' : 'bg-[var(--bg-input)] text-[var(--text-main)] border border-[var(--border-color)]'}`}>
                           {u.role === 'ADMIN' ? 'Adminisztrátor' : 'Felhasználó'}
                         </span>
                       </td>
-                      <td style={{ padding: '12px', textAlign: 'right' }}>
+                      <td className="p-4 text-right">
                         {user.id !== u.id && u.email?.toLowerCase() !== 'erdelyi.peter@compmarket.hu' && (
-                          <button onClick={() => handleRoleChange(u.id, u.role === 'ADMIN' ? 'USER' : 'ADMIN')} style={{ ...styles.btnPrimary, padding: '8px 14px', fontSize: '13px', background: u.role === 'ADMIN' ? '#94a3b8' : '#3b82f6', boxShadow: 'none' }}>
+                          <button 
+                            onClick={() => handleRoleChange(u.id, u.role === 'ADMIN' ? 'USER' : 'ADMIN')} 
+                            className={`py-2 px-4 rounded-xl text-sm font-bold text-white transition-all shadow-sm ${u.role === 'ADMIN' ? 'bg-red-500 hover:bg-red-600' : 'bg-[var(--action-primary)] hover:bg-[var(--action-hover)]'}`}
+                          >
                             {u.role === 'ADMIN' ? '❌ Jog elvétele' : '👑 Admin jog adása'}
                           </button>
                         )}

@@ -6,11 +6,23 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken'); 
 const { PrismaClient } = require('@prisma/client');
 const { z } = require('zod');
+const nodemailer = require('nodemailer');
+const crypto = require('crypto');
 
 const prisma = new PrismaClient();
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+const transporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST,
+  port: parseInt(process.env.SMTP_PORT),
+  secure: false, 
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS
+  }
+});
 
 const registerSchema = z.object({
   name: z.string().min(3, "A névnek legalább 3 karakternek kell lennie!").max(50, "A név túl hosszú!"),
@@ -129,17 +141,40 @@ const checkFeedbackWindow = (req, res, next) => {
   next();
 };
 
-const cleanupOldOrders = async () => {
+const cron = require('node-cron');
+
+// Karbantartás: Minden pénteken pontosan 12:00-kor fut le
+cron.schedule('0 12 * * 5', async () => {
+  console.log('🧹 Péntek déli automatikus takarítás elindult...');
   try {
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-    await prisma.orderItem.deleteMany({ where: { order: { createdAt: { lt: oneWeekAgo }, isPaid: true } } });
-    const deleted = await prisma.order.deleteMany({ where: { createdAt: { lt: oneWeekAgo }, isPaid: true } });
-    if (deleted.count > 0) console.log(`🧹 Adatbázis karbantartás: ${deleted.count} régi, kifizetett rendelés törölve.`);
-  } catch (err) { console.error("Hiba a karbantartás során:", err); }
-};
-cleanupOldOrders();
-setInterval(cleanupOldOrders, 24 * 60 * 60 * 1000); 
+    // 1. Töröljük a kifizetett rendelésekhez kapcsolódó kosár tételeket
+    await prisma.orderItem.deleteMany({
+      where: {
+        order: {
+          isPaid: true
+        }
+      }
+    });
+
+    // 2. Töröljük magukat a kifizetett rendeléseket (bármikor is jöttek létre)
+    const deleted = await prisma.order.deleteMany({
+      where: {
+        isPaid: true
+      }
+    });
+
+    if (deleted.count > 0) {
+      console.log(`✅ Adatbázis karbantartás: ${deleted.count} kifizetett rendelés végleg törölve.`);
+    } else {
+      console.log('🧹 Nem volt törölhető (kifizetett) rendelés az adatbázisban.');
+    }
+  } catch (err) {
+    console.error("Hiba a karbantartás során:", err);
+  }
+}, {
+  scheduled: true,
+  timezone: "Europe/Budapest" // Így a magyar téli/nyári időszámítás szerint is pontosan délben fog indulni
+});
 
 app.get('/api/ping', async (req, res) => { 
   try {
@@ -376,6 +411,98 @@ app.post('/api/login', validateData(loginSchema), async (req, res) => {
     );
     res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
   } catch (error) { res.status(500).json({ error: "Hiba a bejelentkezés során." }); }
+});
+
+app.post('/api/forgot-password', async (req, res) => {
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ error: "E-mail cím megadása kötelező!" });
+
+  try {
+    const user = await prisma.user.findUnique({ where: { email } });
+    
+    // Biztonsági okokból nem áruljuk el, ha nincs ilyen e-mail
+    if (!user) {
+      return res.json({ message: "Ha létezik ez az e-mail a rendszerünkben, elküldtük a visszaállítási linket!" });
+    }
+
+    // 1. Biztonságos Token generálása
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetTokenExpiry = new Date(Date.now() + 3600000); // 1 óra érvényesség
+
+    // 2. Elmentjük az adatbázisba
+    await prisma.user.update({
+      where: { email },
+      data: { resetToken, resetTokenExpiry }
+    });
+
+    // 3. Link összeállítása és e-mail küldése
+    const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
+    
+    const mailOptions = {
+      // 🛑 FONTOS: Itt a Brevo fiókodhoz tartozó e-mail címnek kell lennie!
+      from: '"Szendvics Szerda" <szittja21@gmail.com>', 
+      to: user.email,
+      subject: 'Jelszó visszaállítása - Szendvics Szerda',
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #ea580c;">Szia ${user.name}!</h2>
+          <p>Valaki (remélhetőleg te) jelszó-visszaállítást kért a Szendvics Szerda fiókodhoz.</p>
+          <p>A jelszavad megváltoztatásához kattints az alábbi gombra (a link 1 óráig érvényes):</p>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${resetLink}" style="display:inline-block; padding:12px 24px; background-color:#ea580c; color:white; text-decoration:none; border-radius:8px; font-weight:bold; font-size: 16px;">Új jelszó beállítása</a>
+          </div>
+          <p style="color: #666; font-size: 14px;">Ha nem te kérted a visszaállítást, nyugodtan hagyd figyelmen kívül ezt az e-mailt, a jelszavad biztonságban van.</p>
+        </div>
+      `
+    };
+
+    await transporter.sendMail(mailOptions);
+    res.json({ message: "Ha létezik ez az e-mail a rendszerünkben, elküldtük a visszaállítási linket!" });
+
+  } catch (error) {
+    console.error("Hiba az elfelejtett jelszó kérésnél:", error);
+    res.status(500).json({ error: "Belső szerverhiba történt az e-mail küldésekor." });
+  }
+});
+
+app.post('/api/reset-password', async (req, res) => {
+  const { token, newPassword } = req.body;
+
+  if (!token || !newPassword) {
+    return res.status(400).json({ error: "Hiányzó adatok!" });
+  }
+
+  try {
+    const user = await prisma.user.findFirst({
+      where: {
+        resetToken: token,
+        resetTokenExpiry: {
+          gt: new Date()
+        }
+      }
+    });
+
+    if (!user) {
+      return res.status(400).json({ error: "Érvénytelen vagy lejárt jelszó-visszaállító link!" });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: hashedPassword,
+        resetToken: null,
+        resetTokenExpiry: null
+      }
+    });
+
+    res.json({ message: "Sikeres jelszóváltoztatás! Most már bejelentkezhetsz az új jelszavaddal." });
+
+  } catch (error) {
+    console.error("Hiba a jelszó visszaállításakor:", error);
+    res.status(500).json({ error: "Belső szerverhiba történt." });
+  }
 });
 
 // 🔒 Profil frissítés validációval

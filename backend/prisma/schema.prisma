@@ -14,8 +14,9 @@ model User {
   password  String
   role      String   @default("USER")
   orders    Order[]
-  mustChangePassword Boolean @default(false)
   subscriptions PushSubscription[]
+  resetToken         String?            @unique
+  resetTokenExpiry   DateTime?
 }
 
 model Sandwich {
