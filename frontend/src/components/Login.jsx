@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { toast } from 'react-hot-toast'; 
 
 function Login({ onLoginSuccess }) {
-  // 🛑 JAVÍTÁS: Kicseréltük az isLoginView-t egy 3-állapotú változóra
   const [view, setView] = useState('login'); // Lehet: 'login', 'register', 'forgot'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [forgotSuccess, setForgotSuccess] = useState(false); // 🛑 ÚJ: Sikeres jelszó-igénylés jelző
 
   const handleLogin = async (e) => {
     if (e) e.preventDefault(); 
@@ -58,7 +58,6 @@ function Login({ onLoginSuccess }) {
     }
   };
 
-  // 🛑 ÚJ FÜGGVÉNY: Jelszó visszaállítás kezelése
   const handleForgotPassword = async (e) => {
     if (e) e.preventDefault();
     if (!email) {
@@ -67,16 +66,17 @@ function Login({ onLoginSuccess }) {
     }
 
     setIsLoading(true);
+    setForgotSuccess(false);
+
     try {
-      // Itt hívjuk a backend végpontodat. A pontos URL-t majd igazítsd a backendhez!
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/forgot-password`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
       });
       
       if (res.ok) {
-        toast.success("Ha létezik ez az e-mail, elküldtük a visszaállítási linket!");
-        setView('login'); // Visszadobjuk a login képernyőre
+        setForgotSuccess(true);
+        toast.success("A visszaállítási linket elküldtük!");
       } else {
         const data = await res.json();
         toast.error(data.error || "Hiba történt a kérés során.");
@@ -116,12 +116,21 @@ function Login({ onLoginSuccess }) {
             />
             <span className="text-4xl sm:text-5xl">Szendvics Szerda</span>
           </h2>
-          <p className="m-0 text-base sm:text-lg font-bold" style={{ color: 'var(--text-muted)' }}>
+          
+          {/* 🛑 JAVÍTÁS: A sötétebb, jól látható szín (var(--text-main)) biztosítja, hogy ne legyen halvány a szöveg */}
+          <p className="m-0 text-base sm:text-lg font-bold" style={{ color: 'var(--text-main)' }}>
             {view === 'login' && 'Jelentkezz be a rendeléshez.'}
             {view === 'register' && 'Hozd létre a fiókod.'}
             {view === 'forgot' && 'Add meg az e-mail címed a visszaállításhoz.'}
           </p>
         </div>
+
+        {/* 🛑 ÚJ: Sikeres jelszóküldési üzenet doboz */}
+        {forgotSuccess && (
+          <div className="mb-6 p-4 rounded-xl bg-green-500/10 border border-green-500/20 text-green-600 dark:text-green-400 text-center font-bold">
+            ✔ Ha létezik fiók ezzel a címmel, elküldtük a jelszó-visszaállítási linket az e-mail fiókodba!
+          </div>
+        )}
 
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           {view === 'register' && (
@@ -141,14 +150,13 @@ function Login({ onLoginSuccess }) {
             type="email" 
             placeholder="E-mail cím" 
             value={email} 
-            onChange={e => setEmail(e.target.value)} 
+            onChange={e => { setEmail(e.target.value); setForgotSuccess(false); }} 
             onKeyDown={handleKeyDown}
             autoComplete="email"
             className="w-full p-4 text-lg rounded-xl border font-bold focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow"
             style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
           />
           
-          {/* A jelszó mező elrejtése az elfelejtett jelszó nézetben */}
           {view !== 'forgot' && (
             <div className="relative">
               <input 
@@ -161,13 +169,12 @@ function Login({ onLoginSuccess }) {
                 className="w-full p-4 text-lg rounded-xl border font-bold focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent outline-none transition-shadow"
                 style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
               />
-              {/* Apró elfelejtett jelszó link a beviteli mező alatt (csak login nézetben) */}
               {view === 'login' && (
                 <div className="text-right mt-2">
                   <span 
-                    onClick={() => setView('forgot')}
+                    onClick={() => { setView('forgot'); setForgotSuccess(false); }}
                     className="text-sm font-bold cursor-pointer transition-opacity hover:opacity-75"
-                    style={{ color: 'var(--text-muted)' }}
+                    style={{ color: 'var(--brand-primary)' }}
                   >
                     Elfelejtetted a jelszavad?
                   </span>
@@ -200,7 +207,7 @@ function Login({ onLoginSuccess }) {
               <>Már van fiókod? <span onClick={() => setView('login')} className="cursor-pointer transition-opacity hover:opacity-75" style={{ color: 'var(--brand-primary)' }}>Jelentkezz be!</span></>
             )}
             {view === 'forgot' && (
-              <span onClick={() => setView('login')} className="cursor-pointer transition-opacity hover:opacity-75" style={{ color: 'var(--text-muted)' }}>
+              <span onClick={() => { setView('login'); setForgotSuccess(false); }} className="cursor-pointer transition-opacity hover:opacity-75" style={{ color: 'var(--brand-primary)' }}>
                 Vissza a bejelentkezéshez
               </span>
             )}
