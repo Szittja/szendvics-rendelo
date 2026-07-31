@@ -15,7 +15,6 @@ import { useStore } from './store';
 import './App.css';
 import ResetPassword from './components/ResetPassword';
 
-
 // Segédfüggvény a VAPID kulcs átalakításához
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -293,7 +292,6 @@ function App() {
     logout(); 
     setHasUnpaid(false); 
     
-    // Ha automatikusan járt le az idő:
     if (isAuto === true) {
       toast('Munkamenet lejárt! Inaktivitás miatt automatikusan kijelentkeztettünk.', { 
         id: 'logout-toast', 
@@ -301,7 +299,6 @@ function App() {
         duration: 5000
       });
     } else {
-      // Ha kézzel kattintottál a Kijelentkezés gombra:
       toast.success('Sikeres kijelentkezés!', {
         id: 'manual-logout',
         duration: 3000
@@ -561,6 +558,7 @@ function App() {
                   )}
                 </div>
                 
+                {/* ÍGY KERÜLT BE A FUNKCIÓ NYÍLFÜGGVÉNYKÉNT AZ AZONOSÍTÓVAL */}
                 <OrderHistory 
                   myOrders={myOrders}
                   getThisMonday={getThisMonday}
@@ -569,6 +567,7 @@ function App() {
                   submitFeedback={submitFeedback}
                   isOrderingOpen={isOrderingOpen}
                   isFeedbackOpen={isFeedbackOpen}
+                  refreshData={() => loadMyOrders(user.id)} 
                 />
 
                 <Cart 

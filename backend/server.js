@@ -98,7 +98,6 @@ const isAdmin = (req, res, next) => {
 
 const webpush = require('web-push');
 
-// 🌟 VAPID beállítások az értesítésekhez
 webpush.setVapidDetails(
   'mailto:szittja21@gmail.com',
   process.env.VAPID_PUBLIC_KEY,
@@ -107,7 +106,6 @@ webpush.setVapidDetails(
 
 console.log("🔑 BACKEND Publikus Kulcs:", process.env.VAPID_PUBLIC_KEY ? process.env.VAPID_PUBLIC_KEY.substring(0, 15) + "..." : "HIÁNYZIK!");
 
-// --- IDŐABLAK ÉS KARBANTARTÁS SEGÉDFÜGGVÉNYEK ---
 const getStartOfCurrentWeek = () => {
   const now = new Date();
   const day = now.getDay() || 7; 
@@ -118,7 +116,6 @@ const getStartOfCurrentWeek = () => {
 };
 
 const isOrderTimeValid = () => {
-  // 🛠️ TESZT MÓD KAPCSOLÓ
   if (process.env.TEST_MODE === 'true') return true;
 
   const nowStr = new Date().toLocaleString("en-US", {timeZone: "Europe/Budapest"});
@@ -129,7 +126,6 @@ const isOrderTimeValid = () => {
 };
 
 const checkFeedbackWindow = (req, res, next) => {
-  // 🛠️ TESZT MÓD KAPCSOLÓ
   if (process.env.TEST_MODE === 'true') return next();
 
   const nowStr = new Date().toLocaleString("en-US", {timeZone: "Europe/Budapest"});
@@ -146,37 +142,39 @@ const checkFeedbackWindow = (req, res, next) => {
 
 const cron = require('node-cron');
 
-// Karbantartás: Minden pénteken pontosan 12:00-kor fut le
-cron.schedule('0 12 * * 5', async () => {
-  console.log('🧹 Péntek déli automatikus takarítás elindult...');
+cron.schedule('0 11 * * *', async () => {
+  console.log('🧹 Napi automatikus takarítás elindult (11:00)...');
   try {
-    // 1. Töröljük a kifizetett rendelésekhez kapcsolódó kosár tételeket
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+
     await prisma.orderItem.deleteMany({
       where: {
         order: {
-          isPaid: true
+          isPaid: true,
+          createdAt: { lt: threeDaysAgo }
         }
       }
     });
 
-    // 2. Töröljük magukat a kifizetett rendeléseket (bármikor is jöttek létre)
     const deleted = await prisma.order.deleteMany({
       where: {
-        isPaid: true
+        isPaid: true,
+        createdAt: { lt: threeDaysAgo }
       }
     });
 
     if (deleted.count > 0) {
-      console.log(`✅ Adatbázis karbantartás: ${deleted.count} kifizetett rendelés végleg törölve.`);
+      console.log(`✅ Adatbázis karbantartás: ${deleted.count} régi (3+ napos), kifizetett rendelés végleg törölve.`);
     } else {
-      console.log('🧹 Nem volt törölhető (kifizetett) rendelés az adatbázisban.');
+      console.log('🧹 Nem volt törölhető (3 napnál régebbi, kifizetett) rendelés az adatbázisban.');
     }
   } catch (err) {
     console.error("Hiba a karbantartás során:", err);
   }
 }, {
   scheduled: true,
-  timezone: "Europe/Budapest" // Így a magyar téli/nyári időszámítás szerint is pontosan délben fog indulni
+  timezone: "Europe/Budapest" 
 });
 
 app.get('/api/ping', async (req, res) => { 
@@ -185,21 +183,14 @@ app.get('/api/ping', async (req, res) => {
     res.status(200).json({ status: "ok", message: "A szerver ÉS az adatbázis is ébren van! ☕" }); 
   } catch (error) {
     console.error("Ébresztési hiba:", error);
-    res.status(500).json({ error: "Szerver fut, de az adatbázis alszik/nem elérhető!" });
+    res.status(500).json({ error: "Szerver fut, but az adatbázis alszik/nem elérhető!" });
   }
 });
 
-// 📢 Újdonságok (Changelog) lekérése
 app.get('/api/changelog', async (req, res) => {
   try {
-    // Lekérjük az összes frissítést az adatbázisból
     const logs = await prisma.changelog.findMany();
-    
-    // 🌟 OKOS RENDEZÉS: Verziószám alapján csökkenő sorrendbe rakjuk
-    // Ez garantálja, hogy a legnagyobb verzió (legújabb) lesz mindig legfelül, 
-    // függetlenül attól, milyen sorrendben írtad a JSON fájlba!
     logs.sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
-
     res.json(logs);
   } catch (error) {
     console.error("Hiba a changelog lekérésekor:", error);
@@ -207,34 +198,25 @@ app.get('/api/changelog', async (req, res) => {
   }
 });
 
-// =====================================================================
-// --- VÉGPONTOK (Most már Zod védelemmel!) ---
-// =====================================================================
-
-// 🔔 ÚJ: PUSH ÉRTESÍTÉS FELIRATKOZÁS
 app.post('/api/notifications/subscribe', authenticateToken, async (req, res) => {
   try {
     const subscription = req.body;
     const userId = req.user.id;
 
-    // Megnézzük, van-e már ilyen eszköz beregisztrálva
     const existingSub = await prisma.pushSubscription.findUnique({
       where: { endpoint: subscription.endpoint }
     });
 
     if (existingSub) {
-      // Ha már létezik, frissítjük, hogy biztosan a jelenlegi userhez tartozzon
       await prisma.pushSubscription.update({
         where: { endpoint: subscription.endpoint },
         data: { userId, keys: subscription.keys }
       });
     } else {
-      // Ha új eszköz (pl. új telefon), elmentjük
       await prisma.pushSubscription.create({
         data: { userId, endpoint: subscription.endpoint, keys: subscription.keys }
       });
     }
-
     res.status(201).json({ message: "Sikeresen feliratkoztál az értesítésekre!" });
   } catch (error) {
     console.error("Hiba a push feliratkozásnál:", error);
@@ -242,41 +224,27 @@ app.post('/api/notifications/subscribe', authenticateToken, async (req, res) => 
   }
 });
 
-// 🔔 ÚJ: PUSH ÉRTESÍTÉS KÜLDÉSE (Szigorúan csak Adminoknak)
 app.post('/api/admin/notifications/send', authenticateToken, isAdmin, async (req, res) => {
   try {
     const { title, message, url } = req.body;
-    
-    // Lekérjük az összes feliratkozott eszközt
     const subscriptions = await prisma.pushSubscription.findMany();
     
-    if (subscriptions.length === 0) {
-      return res.status(404).json({ error: "Még senki sem iratkozott fel az értesítésekre!" });
-    }
+    if (subscriptions.length === 0) return res.status(404).json({ error: "Még senki sem iratkozott fel az értesítésekre!" });
 
-    // Ezt a csomagot fogja megkapni a telefon/böngésző
     const payload = JSON.stringify({ title, body: message, url: url || '/' });
     let successCount = 0;
 
-    // Végigmegyünk az összes eszközön, és kilőjük az üzenetet
     for (const sub of subscriptions) {
       try {
-        const pushConfig = {
-          endpoint: sub.endpoint,
-          keys: typeof sub.keys === 'string' ? JSON.parse(sub.keys) : sub.keys
-        };
+        const pushConfig = { endpoint: sub.endpoint, keys: typeof sub.keys === 'string' ? JSON.parse(sub.keys) : sub.keys };
         await webpush.sendNotification(pushConfig, payload);
         successCount++;
       } catch (err) {
-        // Ha a Google/Apple visszadobja (pl. a user letiltotta az értesítést), töröljük az adatbázisból
         if (err.statusCode === 410 || err.statusCode === 404) {
           await prisma.pushSubscription.delete({ where: { id: sub.id } });
-        } else {
-          console.error("Hiba egy eszköz értesítésekor:", err);
         }
       }
     }
-
     res.json({ message: `Értesítés sikeresen elküldve ${successCount} eszközre! 🚀` });
   } catch (error) {
     console.error("Szerverhiba értesítés küldésekor:", error);
@@ -284,65 +252,34 @@ app.post('/api/admin/notifications/send', authenticateToken, isAdmin, async (req
   }
 });
 
-// 🔕 ÚJ: PUSH ÉRTESÍTÉS LEIRATKOZÁS
 app.post('/api/notifications/unsubscribe', authenticateToken, async (req, res) => {
   try {
     const { endpoint } = req.body;
-    
-    // Kitöröljük az adatbázisból a telefonhoz/böngészőhöz tartozó egyedi azonosítót
-    await prisma.pushSubscription.delete({
-      where: { endpoint: endpoint }
-    });
-    
+    await prisma.pushSubscription.delete({ where: { endpoint: endpoint } });
     res.json({ message: "Sikeresen leiratkoztál az értesítésekről!" });
   } catch (error) {
-    // A P2025 egy Prisma hibakód: azt jelenti, hogy az adat már eleve nem is létezett
-    if (error.code === 'P2025') {
-      return res.json({ message: "Már le voltál iratkozva." });
-    }
+    if (error.code === 'P2025') return res.json({ message: "Már le voltál iratkozva." });
     console.error("Hiba leiratkozáskor:", error);
     res.status(500).json({ error: "Hiba az értesítés kikapcsolásakor." });
   }
 });
 
-// 💸 Értesítés küldése KIZÁRÓLAG a tartozóknak
 app.post('/api/notifications/send-debtors', authenticateToken, async (req, res) => {
-  if (req.user.role !== 'ADMIN') {
-    return res.status(403).json({ error: "Nincs jogosultságod ehhez a művelethez!" });
-  }
+  if (req.user.role !== 'ADMIN') return res.status(403).json({ error: "Nincs jogosultságod ehhez a művelethez!" });
 
   try {
     const { title, body } = req.body;
-
-    // Szűrés a tartozókra a sémád alapján
     const debtorsSubscriptions = await prisma.pushSubscription.findMany({
-      where: {
-        user: {
-          orders: {
-            some: {
-              isPaid: false
-            }
-          }
-        }
-      }
+      where: { user: { orders: { some: { isPaid: false } } } }
     });
 
-    if (debtorsSubscriptions.length === 0) {
-      return res.json({ message: "Szuper hír: Nincs olyan tartozó, akinek aktív lenne az értesítése!" });
-    }
+    if (debtorsSubscriptions.length === 0) return res.json({ message: "Szuper hír: Nincs olyan tartozó, akinek aktív lenne az értesítése!" });
 
-    // Értesítések kiküldése
     const sendPromises = debtorsSubscriptions.map(sub => {
-      const pushConfig = {
-        endpoint: sub.endpoint,
-        keys: sub.keys // Mivel a sémában Json, itt egyből használhatjuk
-      };
-      
+      const pushConfig = { endpoint: sub.endpoint, keys: sub.keys };
       return webpush.sendNotification(pushConfig, JSON.stringify({ title, body }))
         .catch(err => {
-          if (err.statusCode === 410 || err.statusCode === 404) {
-            return prisma.pushSubscription.delete({ where: { id: sub.id } });
-          }
+          if (err.statusCode === 410 || err.statusCode === 404) return prisma.pushSubscription.delete({ where: { id: sub.id } });
         });
     });
 
@@ -357,33 +294,28 @@ app.post('/api/notifications/send-debtors', authenticateToken, async (req, res) 
 app.get('/api/settings', async (req, res) => {
   try {
     let settings = await prisma.settings.findFirst();
-    if (!settings) {
-      settings = await prisma.settings.create({ data: { isVacation: false } });
-    }
+    if (!settings) settings = await prisma.settings.create({ data: { isVacation: false } });
     res.json(settings);
-  } catch (error) {
-    res.status(500).json({ error: "Hiba a beállítások lekérésekor." });
-  }
+  } catch (error) { res.status(500).json({ error: "Hiba a beállítások lekérésekor." }); }
 });
 
 app.put('/api/settings', authenticateToken, isAdmin, async (req, res) => {
   try {
-    const { isVacation } = req.body;
+    const { isVacation, revolutLink } = req.body;
     let settings = await prisma.settings.findFirst();
     
     if (settings) {
-      settings = await prisma.settings.update({
-        where: { id: settings.id },
-        data: { isVacation: Boolean(isVacation) }
+      settings = await prisma.settings.update({ 
+        where: { id: settings.id }, 
+        data: { isVacation: Boolean(isVacation), revolutLink: revolutLink || null } 
       });
     } else {
-      settings = await prisma.settings.create({ data: { isVacation: Boolean(isVacation) } });
+      settings = await prisma.settings.create({ 
+        data: { isVacation: Boolean(isVacation), revolutLink: revolutLink || null } 
+      });
     }
-    
     res.json(settings);
-  } catch (error) {
-    res.status(500).json({ error: "Hiba a beállítások mentésekor." });
-  }
+  } catch (error) { res.status(500).json({ error: "Hiba a beállítások mentésekor." }); }
 });
 
 app.post('/api/register', validateData(registerSchema), async (req, res) => {
@@ -422,27 +354,20 @@ app.post('/api/forgot-password', async (req, res) => {
 
   try {
     const user = await prisma.user.findUnique({ where: { email } });
-    
-    // Biztonsági okokból nem áruljuk el, ha nincs ilyen e-mail
-    if (!user) {
-      return res.json({ message: "Ha létezik ez az e-mail a rendszerünkben, elküldtük a visszaállítási linket!" });
-    }
+    if (!user) return res.json({ message: "Ha létezik ez az e-mail a rendszerünkben, elküldtük a visszaállítási linket!" });
 
-    // 1. Biztonságos Token generálása
     const resetToken = crypto.randomBytes(32).toString('hex');
-    const resetTokenExpiry = new Date(Date.now() + 3600000); // 1 óra érvényesség
+    const resetTokenExpiry = new Date(Date.now() + 3600000); 
 
-    // 2. Elmentjük az adatbázisba
     await prisma.user.update({
       where: { email },
       data: { resetToken, resetTokenExpiry }
     });
 
-    // 3. Link összeállítása és e-mail küldése Resenddel
     const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
     
     const { error } = await resend.emails.send({
-      from: 'Szendvics Szerda <onboarding@resend.dev>', // Teszteléshez tökéletes, élesben majd saját domain jöhet
+      from: 'Szendvics Szerda <onboarding@resend.dev>', 
       to: [user.email],
       subject: 'Jelszó visszaállítása - Szendvics Szerda',
       html: `
@@ -464,7 +389,6 @@ app.post('/api/forgot-password', async (req, res) => {
     }
 
     res.json({ message: "Ha létezik ez az e-mail a rendszerünkben, elküldtük a visszaállítási linket!" });
-
   } catch (error) {
     console.error("Hiba az elfelejtett jelszó kérésnél:", error);
     res.status(500).json({ error: "Belső szerverhiba történt." });
@@ -473,45 +397,28 @@ app.post('/api/forgot-password', async (req, res) => {
 
 app.post('/api/reset-password', async (req, res) => {
   const { token, newPassword } = req.body;
-
-  if (!token || !newPassword) {
-    return res.status(400).json({ error: "Hiányzó adatok!" });
-  }
+  if (!token || !newPassword) return res.status(400).json({ error: "Hiányzó adatok!" });
 
   try {
     const user = await prisma.user.findFirst({
-      where: {
-        resetToken: token,
-        resetTokenExpiry: {
-          gt: new Date()
-        }
-      }
+      where: { resetToken: token, resetTokenExpiry: { gt: new Date() } }
     });
 
-    if (!user) {
-      return res.status(400).json({ error: "Érvénytelen vagy lejárt jelszó-visszaállító link!" });
-    }
+    if (!user) return res.status(400).json({ error: "Érvénytelen vagy lejárt jelszó-visszaállító link!" });
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-
     await prisma.user.update({
       where: { id: user.id },
-      data: {
-        password: hashedPassword,
-        resetToken: null,
-        resetTokenExpiry: null
-      }
+      data: { password: hashedPassword, resetToken: null, resetTokenExpiry: null }
     });
 
     res.json({ message: "Sikeres jelszóváltoztatás! Most már bejelentkezhetsz az új jelszavaddal." });
-
   } catch (error) {
     console.error("Hiba a jelszó visszaállításakor:", error);
     res.status(500).json({ error: "Belső szerverhiba történt." });
   }
 });
 
-// 🔒 Profil frissítés validációval
 app.put('/api/users/:id', authenticateToken, validateData(updateProfileSchema), async (req, res) => {
   const { id } = req.params;
   const { name, email, password } = req.body;
@@ -532,7 +439,6 @@ app.put('/api/users/:id', authenticateToken, validateData(updateProfileSchema), 
   }
 });
 
-// 🔒 Visszajelzés validációja
 app.put('/api/orders/:id/feedback', authenticateToken, checkFeedbackWindow, validateData(feedbackSchema), async (req, res) => {
   try {
     const orderId = parseInt(req.params.id);
@@ -555,7 +461,6 @@ app.get('/api/sandwiches', authenticateToken, async (req, res) => {
   } catch (error) { res.status(500).json({ error: "Hiba az adatbázis lekérdezésekor." }); }
 });
 
-// 🔒 Szendvics létrehozása szigorú admin és Zod (ár, név) ellenőrzéssel
 app.post('/api/admin/sandwiches', authenticateToken, isAdmin, validateData(sandwichSchema), async (req, res) => {
   try {
     const { name, price } = req.body;
@@ -564,7 +469,6 @@ app.post('/api/admin/sandwiches', authenticateToken, isAdmin, validateData(sandw
   } catch (error) { res.status(500).json({ error: "Hiba a szendvics mentésekor." }); }
 });
 
-// 🔒 Szendvics módosítása validációval
 app.put('/api/admin/sandwiches/:id', authenticateToken, isAdmin, validateData(sandwichSchema), async (req, res) => {
   try {
     const sandwichId = parseInt(req.params.id);
@@ -575,25 +479,89 @@ app.put('/api/admin/sandwiches/:id', authenticateToken, isAdmin, validateData(sa
       data: { name, price: parseInt(price), isActive: Boolean(isActive) }
     });
 
-    if (!isActive) {
+    if (!isActive && isOrderTimeValid()) {
       const startOfWeek = getStartOfCurrentWeek();
-      const affectedItems = await prisma.orderItem.findMany({ where: { sandwichId: sandwichId, order: { createdAt: { gte: startOfWeek } } } });
-      for (let item of affectedItems) {
-        await prisma.orderItem.delete({ where: { id: item.id } });
-        const remainingItems = await prisma.orderItem.findMany({ where: { orderId: item.orderId }, include: { sandwich: true } });
-        if (remainingItems.length === 0) {
-          await prisma.order.delete({ where: { id: item.orderId } });
-        } else {
-          const newTotal = remainingItems.reduce((sum, i) => sum + (i.sandwich.price * i.quantity), 0);
-          await prisma.order.update({ where: { id: item.orderId }, data: { totalPrice: newTotal } });
-        }
+      const affectedItems = await prisma.orderItem.findMany({ 
+        where: { sandwichId: sandwichId, order: { createdAt: { gte: startOfWeek } } } 
+      });
+      
+      if (affectedItems.length > 0) {
+        await prisma.$transaction(async (tx) => {
+          for (let item of affectedItems) {
+            await tx.orderItem.delete({ where: { id: item.id } });
+            const remainingItems = await tx.orderItem.findMany({ where: { orderId: item.orderId }, include: { sandwich: true } });
+            
+            if (remainingItems.length === 0) {
+              await tx.order.delete({ where: { id: item.orderId } });
+            } else {
+              const newTotal = remainingItems.reduce((sum, i) => sum + (i.sandwich.price * i.quantity), 0);
+              await tx.order.update({ where: { id: item.orderId }, data: { totalPrice: newTotal } });
+            }
+          }
+        });
       }
     }
     res.json(updated);
-  } catch (error) { res.status(500).json({ error: "Hiba a szendvics frissítésekor." }); }
+  } catch (error) { 
+    console.error("Hiba a szendvics frissítésekor:", error);
+    res.status(500).json({ error: "Hiba a szendvics frissítésekor." }); 
+  }
 });
 
-// 🔒 A legfontosabb: Rendelés leadása validációval (csak pozitív darabszám és létező kosár!)
+app.delete('/api/admin/sandwiches/:id', authenticateToken, isAdmin, async (req, res) => {
+  try {
+    const sandwichId = parseInt(req.params.id);
+
+    const orderCount = await prisma.orderItem.count({
+      where: { sandwichId: sandwichId }
+    });
+
+    if (orderCount > 0) {
+      return res.status(400).json({ 
+        error: "Védett adat! Ezt a szendvicset már rendelték, ezért nem törölhető. Kérlek, kattints a ✅ ikonra a neve mellett, és tedd inaktívvá!" 
+      });
+    }
+
+    await prisma.sandwich.delete({
+      where: { id: sandwichId }
+    });
+
+    res.json({ message: "A szendvics sikeresen törölve!" });
+
+  } catch (error) {
+    console.error("Hiba a szendvics törlésekor:", error);
+    res.status(500).json({ error: "Hiba történt a törlés során." });
+  }
+});
+
+// 💳 ÚJ: Fizetési szándék jelzése vagy visszavonása
+app.put('/api/admin/orders/:id/pay', authenticateToken, isAdmin, async (req, res) => {
+  try {
+    const orderId = parseInt(req.params.id);
+    const { action } = req.body || {}; // Milyen műveletet kért az admin?
+    const currentOrder = await prisma.order.findUnique({ where: { id: orderId } });
+    
+    let updateData = {};
+    
+    if (action === 'reject' || action === 'revoke') {
+      // Ha elutasítja, vagy utólag visszavonja a fizetést -> Levesszük a befagyasztást is
+      updateData = { isPaid: false, paymentInitiated: false };
+    } else if (action === 'approve') {
+      // Ha jóváhagyja -> Kifizetve, és levesszük a jelzést
+      updateData = { isPaid: true, paymentInitiated: false };
+    } else {
+      // Normál kattintás (toggle) esetén is töröljük a jelzést a biztonság kedvéért
+      updateData = { isPaid: !currentOrder.isPaid, paymentInitiated: false };
+    }
+
+    const updatedOrder = await prisma.order.update({ 
+      where: { id: orderId }, 
+      data: updateData 
+    });
+    res.json({ message: "Fizetési státusz frissítve!", isPaid: updatedOrder.isPaid });
+  } catch (error) { res.status(500).json({ error: "Hiba a státuszváltáskor." }); }
+});
+
 app.post('/api/orders', authenticateToken, validateData(orderSchema), async (req, res) => {
   try {
     if (!isOrderTimeValid()) return res.status(403).json({ error: "Rendelést csak kedden, vagy szerdán délelőtt 10:00-ig lehet leadni!" });
@@ -614,8 +582,14 @@ app.post('/api/orders', authenticateToken, validateData(orderSchema), async (req
       validNewItems.push({ sandwichId: item.sandwichId, quantity: item.quantity });
     }
 
+    // Csak a még nem fizetett és nem befagyasztott kosarat keresi
     const existingOrder = await prisma.order.findFirst({
-      where: { userId: userId, createdAt: { gte: startOfWeek } },
+      where: { 
+        userId: userId, 
+        createdAt: { gte: startOfWeek },
+        isPaid: false,
+        paymentInitiated: false 
+      },
       include: { items: true }
     });
 
@@ -669,6 +643,11 @@ app.put('/api/order-items/:id', authenticateToken, async (req, res) => {
     if (item.order.userId !== req.user.id && req.user.role !== 'ADMIN') return res.status(403).json({ error: "Nincs jogosultságod!" });
     if (new Date(item.order.createdAt) < getStartOfCurrentWeek()) return res.status(403).json({ error: "Korábbi hetek rendeléseit már nem lehet módosítani!" });
 
+    // Védelem befagyasztott rendelésnél
+    if (req.user.role !== 'ADMIN' && (item.order.isPaid || item.order.paymentInitiated)) {
+      return res.status(403).json({ error: "Ezt a rendelést már fizetés alá vontad, így nem módosíthatod! Ha mégsem fizettél, vond vissza a fizetési szándékot." });
+    }
+
     if (newQuantity <= 0) {
       await prisma.orderItem.delete({ where: { id: itemId } });
     } else {
@@ -697,13 +676,17 @@ app.delete('/api/orders/:id', authenticateToken, async (req, res) => {
     if (order.userId !== req.user.id && req.user.role !== 'ADMIN') return res.status(403).json({ error: "Nincs jogosultságod!" });
     if (new Date(order.createdAt) < getStartOfCurrentWeek()) return res.status(403).json({ error: "Korábbi hetek rendeléseit már nem lehet törölni!" });
 
+    // Védelem befagyasztott rendelésnél
+    if (req.user.role !== 'ADMIN' && (order.isPaid || order.paymentInitiated)) {
+      return res.status(403).json({ error: "Ezt a rendelést már fizetés alá vontad! Ha mégsem fizettél, és törölni akarod, előbb vond vissza a fizetési jelzést!" });
+    }
+
     await prisma.orderItem.deleteMany({ where: { orderId } });
     await prisma.order.delete({ where: { id: orderId } });
     res.json({ message: "Rendelés törölve!" });
   } catch (error) { res.status(500).json({ error: "Hiba a törlésnél." }); }
 });
 
-// --- ADMIN VÉGPONTOK ---
 app.get('/api/admin/orders', authenticateToken, isAdmin, async (req, res) => {
   try {
     const orders = await prisma.order.findMany({
@@ -733,12 +716,13 @@ app.get('/api/admin/users', authenticateToken, isAdmin, async (req, res) => {
 app.put('/api/admin/users/:id/role', authenticateToken, isAdmin, async (req, res) => {
   const { role } = req.body;
   const requesterId = req.user.id; 
+  const superAdminEmail = process.env.SUPERADMIN_EMAIL || 'erdelyi.peter@compmarket.hu';
 
   try {
     if (requesterId === parseInt(req.params.id) && role === 'USER') return res.status(403).json({ error: "Saját magadtól nem veheted el az admin jogot!" });
     const targetUser = await prisma.user.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!targetUser) return res.status(404).json({ error: "A módosítandó felhasználó nem található!" });
-    if (targetUser.email === 'erdelyi.peter@compmarket.hu' && role === 'USER') return res.status(403).json({ error: "A Főadminisztrátor (Superadmin) jogosultsága nem vonható meg!" });
+    if (targetUser.email === superAdminEmail && role === 'USER') return res.status(403).json({ error: "A Főadminisztrátor jogosultsága nem vonható meg!" });
 
     await prisma.user.update({ where: { id: parseInt(req.params.id) }, data: { role } });
     res.json({ message: "Jogosultság sikeresen módosítva!" });

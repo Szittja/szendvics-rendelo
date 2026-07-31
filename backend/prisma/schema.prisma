@@ -32,6 +32,7 @@ model Order {
   userId     Int
   totalPrice Int
   isPaid     Boolean     @default(false)
+  paymentInitiated Boolean  @default(false)
   feedback    String?    
   createdAt  DateTime    @default(now())
   user       User        @relation(fields: [userId], references: [id])
@@ -50,6 +51,7 @@ model OrderItem {
 model Settings {
   id         Int     @id @default(1)
   isVacation Boolean @default(false)
+  revolutLink  String?
 }
 
 model PushSubscription {

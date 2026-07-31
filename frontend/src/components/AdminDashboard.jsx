@@ -5,6 +5,8 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
   const [adminOrders, setAdminOrders] = useState([]);
   const [adminSummary, setAdminSummary] = useState(null);
   const [adminUsers, setAdminUsers] = useState([]);
+  const [adminSettings, setAdminSettings] = useState({ isVacation: false, revolutLink: '' });
+  
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(true);
   const [expandedSandwiches, setExpandedSandwiches] = useState({});
   const [newSandwichName, setNewSandwichName] = useState('');
@@ -13,6 +15,8 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
   const [editSandwichName, setEditSandwichName] = useState('');
   const [editSandwichPrice, setEditSandwichPrice] = useState('');
   const [editSandwichIsActive, setEditSandwichIsActive] = useState(true);
+
+  const superAdminEmail = import.meta.env.VITE_SUPERADMIN_EMAIL || 'erdelyi.peter@compmarket.hu';
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('sandwichToken');
@@ -32,15 +36,17 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
     setIsLoadingAdmin(true); 
     try {
       const fetchOpts = { headers: getAuthHeaders() };
-      const [resOrders, resSummary, resUsers] = await Promise.all([
+      const [resOrders, resSummary, resUsers, resSettings] = await Promise.all([
         fetch(`${import.meta.env.VITE_API_URL}/api/admin/orders`, fetchOpts),
         fetch(`${import.meta.env.VITE_API_URL}/api/admin/summary`, fetchOpts),
-        fetch(`${import.meta.env.VITE_API_URL}/api/admin/users`, fetchOpts)
+        fetch(`${import.meta.env.VITE_API_URL}/api/admin/users`, fetchOpts),
+        fetch(`${import.meta.env.VITE_API_URL}/api/settings`, fetchOpts)
       ]);
 
       setAdminOrders(await resOrders.json());
       setAdminSummary(await resSummary.json());
       setAdminUsers(await resUsers.json());
+      setAdminSettings(await resSettings.json()); 
     } catch (error) {
       toast.error("Hiba az admin adatok betöltésekor!"); 
     } finally {
@@ -49,6 +55,23 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
   };
 
   useEffect(() => { loadAdminData(); }, []);
+
+  const handleSaveSettings = async () => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/settings`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(adminSettings)
+      });
+      if (res.ok) {
+        toast.success("Beállítások sikeresen mentve!");
+      } else {
+        toast.error("Hiba a beállítások mentésekor!");
+      }
+    } catch (err) {
+      toast.error("Szerverhiba mentéskor!");
+    }
+  };
 
   const handleRoleChange = async (userId, newRole) => {
     try {
@@ -144,11 +167,13 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
         method: 'DELETE',
         headers: getAuthHeaders()
       });
+      
       if (res.ok) {
         toast.success("Szendvics sikeresen törölve!");
         loadSandwiches();
       } else {
-        toast.error("Védett adat! ⚠️ Ezt a szendvicset már rendelték, ezért nem törölhető. Kérlek, kattints a ✅ ikonra a neve mellett, és tedd inaktívvá!", {
+        const data = await res.json();
+        toast.error(data.error || "Hiba történt a törlés során!", {
           duration: 6000, 
         });
       }
@@ -185,6 +210,31 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
         </div>
       ) : (
         <>
+          {/* ÚJ HELY: Rendszer Beállítások a legtetején, 3 oszlopos szélességben */}
+          <div className="col-span-1 lg:col-span-3 mb-2">
+            <h3 className="text-xl sm:text-2xl font-black mb-6 mt-0 flex items-center gap-4 uppercase tracking-tight text-[var(--text-main)]">
+              ⚙️ Rendszer Beállítások
+            </h3>
+            <div className="p-6 sm:p-8 rounded-[2rem] border shadow-sm bg-[var(--bg-card)] border-[var(--border-color)]">
+              <label className="block text-sm font-bold text-[var(--text-main)] mb-2">Revolut Fizetési Link (Opcionális)</label>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <input 
+                  type="text" 
+                  placeholder="pl. https://revolut.me/te_neved"
+                  value={adminSettings.revolutLink || ''}
+                  onChange={e => setAdminSettings({...adminSettings, revolutLink: e.target.value})}
+                  className="flex-1 p-4 rounded-xl border font-medium focus:ring-2 focus:ring-[var(--brand-primary)] outline-none bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-main)]"
+                />
+                <button 
+                  onClick={handleSaveSettings}
+                  className="bg-[var(--action-primary)] hover:bg-[var(--action-hover)] text-white py-4 px-8 rounded-xl font-bold shadow-sm transition-all whitespace-nowrap"
+                >
+                  Mentés
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* BAL OSZLOP: Rendelések és Statisztika */}
           <div className="lg:col-span-2 flex flex-col gap-10">
             
@@ -249,25 +299,74 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
                       )}
                     </div>
 
-                    {/* 🛑 JAVÍTVA: Mobilon a gombok és az ár elrendezése */}
                     <div className="flex flex-col items-start sm:items-end gap-4 w-full sm:w-auto mt-2 sm:mt-0 pt-4 sm:pt-0 border-t sm:border-0 border-[var(--border-color)]">
                       <div className="text-2xl font-extrabold text-[var(--text-main)] w-full sm:text-right">{order.totalPrice} Ft</div>
-                      <div className="flex gap-2 w-full sm:w-auto">
-                        <button 
-                          onClick={async () => {
-                            try {
-                              await fetch(`${import.meta.env.VITE_API_URL}/api/admin/orders/${order.id}/pay`, { method: 'PUT', headers: getAuthHeaders() });
-                              toast.success("Fizetési státusz módosítva!");
-                              loadAdminData();
-                            } catch(e) { toast.error("Hiba a mentésnél!"); }
-                          }} 
-                          className={`flex-1 sm:flex-none text-white py-3 sm:py-2 px-4 rounded-xl text-sm font-bold transition-all shadow-sm ${order.isPaid ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'}`}
-                        >
-                          {order.isPaid ? '✅ Fizetve' : '⏳ Tartozik'}
-                        </button>
+                      
+                      {/* ÚJ FIGYELMEZTETÉS AZ ADMINNAK */}
+                      {!order.isPaid && order.paymentInitiated && (
+                        <div className="bg-orange-100 text-orange-700 border border-orange-300 px-3 py-1 rounded-lg text-sm font-bold animate-pulse w-full sm:w-auto text-center">
+                          👀 Revoluton fizetve! Ellenőrizd!
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 w-full sm:w-auto mt-2">
+                        
+                        {/* 1. ESET: Felhasználó jelezte a fizetést (Várja az ellenőrzést) */}
+                        {!order.isPaid && order.paymentInitiated ? (
+                          <>
+                            <button 
+                              onClick={async () => {
+                                try {
+                                  await fetch(`${import.meta.env.VITE_API_URL}/api/admin/orders/${order.id}/pay`, { 
+                                    method: 'PUT', headers: getAuthHeaders(), body: JSON.stringify({ action: 'approve' }) 
+                                  });
+                                  toast.success("Fizetés jóváhagyva!");
+                                  loadAdminData();
+                                } catch(e) { toast.error("Hiba a mentésnél!"); }
+                              }} 
+                              className="bg-emerald-500 hover:bg-emerald-600 text-white py-2 px-4 rounded-xl text-sm font-bold transition-all shadow-sm flex-1 sm:flex-none"
+                            >
+                              ✅ Jóváhagyás
+                            </button>
+                            <button 
+                              onClick={async () => {
+                                if(!window.confirm("Biztosan elutasítod? A felhasználó értesül róla és újra fizetnie kell.")) return;
+                                try {
+                                  await fetch(`${import.meta.env.VITE_API_URL}/api/admin/orders/${order.id}/pay`, { 
+                                    method: 'PUT', headers: getAuthHeaders(), body: JSON.stringify({ action: 'reject' }) 
+                                  });
+                                  toast.error("Fizetés elutasítva!");
+                                  loadAdminData();
+                                } catch(e) { toast.error("Hiba a mentésnél!"); }
+                              }} 
+                              className="bg-orange-500 hover:bg-orange-600 text-white py-2 px-4 rounded-xl text-sm font-bold transition-all shadow-sm flex-1 sm:flex-none"
+                            >
+                              ❌ Elutasítás
+                            </button>
+                          </>
+                        ) : (
+                          
+                          /* 2. ESET: Normál állapot (Tartozik vagy már Fizetve van) */
+                          <button 
+                            onClick={async () => {
+                              try {
+                                await fetch(`${import.meta.env.VITE_API_URL}/api/admin/orders/${order.id}/pay`, { 
+                                  method: 'PUT', headers: getAuthHeaders(), body: JSON.stringify({ action: order.isPaid ? 'revoke' : 'approve' })
+                                });
+                                toast.success(order.isPaid ? "Fizetés visszavonva!" : "Fizetés jóváhagyva!");
+                                loadAdminData();
+                              } catch(e) { toast.error("Hiba a mentésnél!"); }
+                            }} 
+                            className={`flex-1 sm:flex-none text-white py-2 px-4 rounded-xl text-sm font-bold transition-all shadow-sm ${order.isPaid ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'}`}
+                          >
+                            {order.isPaid ? '✅ Fizetve (Kattints a visszavonáshoz)' : '⏳ Tartozik'}
+                          </button>
+                        )}
+                        
+                        {/* A törlés gomb változatlan marad */}
                         <button 
                           onClick={() => handleAdminDeleteOrder(order.id)} 
-                          className="bg-red-600 hover:bg-red-700 text-white py-3 sm:py-2 px-4 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center"
+                          className="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center flex-1 sm:flex-none"
                           title="Rendelés törlése"
                         >
                           🗑️
@@ -389,7 +488,7 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
                         </span>
                       </td>
                       <td className="p-4 text-right">
-                        {user.id !== u.id && u.email?.toLowerCase() !== 'erdelyi.peter@compmarket.hu' && (
+                        {user.id !== u.id && u.email?.toLowerCase() !== superAdminEmail && (
                           <button 
                             onClick={() => handleRoleChange(u.id, u.role === 'ADMIN' ? 'USER' : 'ADMIN')} 
                             className={`py-2 px-4 rounded-xl text-sm font-bold text-white transition-all shadow-sm ${u.role === 'ADMIN' ? 'bg-red-500 hover:bg-red-600' : 'bg-[var(--action-primary)] hover:bg-[var(--action-hover)]'}`}
