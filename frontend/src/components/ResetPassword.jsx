@@ -1,14 +1,11 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 
-function ResetPassword() {
+// JAVÍTÁS: A komponens most már fogadja a propokat az App.jsx-ből!
+function ResetPassword({ token, onResetSuccess }) {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const token = searchParams.get('token');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,7 +28,8 @@ function ResetPassword() {
         setSuccess(true);
         toast.success("Sikeres jelszó-módosítás!");
         setTimeout(() => {
-          navigate('/login');
+          // JAVÍTÁS: Navigálás helyett meghívjuk az App.jsx által küldött függvényt
+          if (onResetSuccess) onResetSuccess();
         }, 2500);
       } else {
         toast.error(data.error || "Hiba történt a jelszó módosításakor.");
@@ -52,7 +50,6 @@ function ResetPassword() {
           <h2 className="flex items-center justify-center gap-3 w-full m-0 mb-3 text-3xl font-black" style={{ color: 'var(--brand-primary)' }}>
             <span>🔐</span> Új jelszó
           </h2>
-          {/* JAVÍTÁS: A halvány szín helyett a normál var(--text-main) lett beállítva, hogy jól látszódjon */}
           <p className="m-0 text-base sm:text-lg font-bold" style={{ color: 'var(--text-main)' }}>
             Add meg az új jelszavadat a fiókodhoz.
           </p>
@@ -92,7 +89,8 @@ function ResetPassword() {
 
         <div className="mt-8 text-center border-t pt-6" style={{ borderColor: 'var(--border-color)' }}>
           <span 
-            onClick={() => navigate('/login')} 
+            // JAVÍTÁS: Itt is az onResetSuccess-t használjuk a visszalépéshez
+            onClick={() => { if (onResetSuccess) onResetSuccess(); }} 
             className="cursor-pointer transition-opacity hover:opacity-75 text-base font-bold" 
             style={{ color: 'var(--text-muted)' }}
           >
