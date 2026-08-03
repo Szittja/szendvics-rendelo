@@ -439,6 +439,28 @@ app.put('/api/users/:id', authenticateToken, validateData(updateProfileSchema), 
   }
 });
 
+app.put('/api/orders/:id/payment-status', authenticateToken, async (req, res) => {
+  try {
+    const orderId = parseInt(req.params.id);
+    const { paymentInitiated } = req.body;
+    
+    const order = await prisma.order.findUnique({ where: { id: orderId } });
+    
+    if (!order) return res.status(404).json({ error: "A rendelés nem található!" });
+    if (order.userId !== req.user.id && req.user.role !== 'ADMIN') return res.status(403).json({ error: "Nincs jogosultságod!" });
+
+    const updatedOrder = await prisma.order.update({
+      where: { id: orderId },
+      data: { paymentInitiated }
+    });
+    
+    res.json({ message: "Fizetési státusz frissítve!", paymentInitiated: updatedOrder.paymentInitiated });
+  } catch (error) {
+    console.error("Hiba a fizetési státusz mentésekor:", error);
+    res.status(500).json({ error: "Szerverhiba a fizetési státusz módosításakor." });
+  }
+});
+
 app.put('/api/orders/:id/feedback', authenticateToken, checkFeedbackWindow, validateData(feedbackSchema), async (req, res) => {
   try {
     const orderId = parseInt(req.params.id);
@@ -727,15 +749,6 @@ app.put('/api/admin/users/:id/role', authenticateToken, isAdmin, async (req, res
     await prisma.user.update({ where: { id: parseInt(req.params.id) }, data: { role } });
     res.json({ message: "Jogosultság sikeresen módosítva!" });
   } catch (error) { res.status(500).json({ error: "Hiba a jogosultság módosításakor." }); }
-});
-
-app.put('/api/admin/orders/:id/pay', authenticateToken, isAdmin, async (req, res) => {
-  try {
-    const orderId = parseInt(req.params.id);
-    const currentOrder = await prisma.order.findUnique({ where: { id: orderId } });
-    const updatedOrder = await prisma.order.update({ where: { id: orderId }, data: { isPaid: !currentOrder.isPaid } });
-    res.json({ message: "Fizetés frissítve!", isPaid: updatedOrder.isPaid });
-  } catch (error) { res.status(500).json({ error: "Hiba a státuszváltáskor." }); }
 });
 
 app.get('/api/admin/summary', authenticateToken, isAdmin, async (req, res) => {

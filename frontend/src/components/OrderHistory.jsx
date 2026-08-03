@@ -32,38 +32,25 @@ function OrderHistory({
     fetchSettings();
   }, []);
 
-  const handleRevolutClick = async (orderId, totalPrice) => {
-    if (!revolutLink) return;
-    const paymentUrl = `${revolutLink}/${totalPrice}`;
-    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+ const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
-    // 1. ELŐSZÖR befagyasztjuk a rendelést a háttérben (hogy biztosan lefusson)
-    try {
-      const token = localStorage.getItem('sandwichToken');
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/orders/${orderId}/payment-status`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ paymentInitiated: true })
-      });
-      
+  const handleFreezeOrder = (orderId) => {
+    const token = localStorage.getItem('sandwichToken');
+    fetch(`${import.meta.env.VITE_API_URL}/api/orders/${orderId}/payment-status`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ paymentInitiated: true })
+    })
+    .then(async (res) => {
       if (res.ok) {
         toast.success("Fizetés jelezve! A rendelésed befagyott.");
         if (refreshData) refreshData();
-        
-        // 2. CSAK A SIKERES MENTÉS UTÁN indítjuk a fizetést
-        if (isMobile) {
-          // A _blank eltávolítása engedi, hogy a telefon észrevegye: ez egy app link!
-          window.location.href = paymentUrl; 
-        } else {
-          setQrData({ url: paymentUrl, price: totalPrice }); // PC-n felugrik a QR kód
-        }
       } else {
         const data = await res.json();
-        toast.error(data.error || "Hiba történt!");
+        toast.error(data.error || "Hiba a státusz mentésekor!");
       }
-    } catch (err) { 
-      toast.error("Szerverhiba!"); 
-    }
+    })
+    .catch(err => console.error("Fizetés rögzítési hiba:", err));
   };
 
   const revokePayment = async (orderId) => {
@@ -156,12 +143,30 @@ function OrderHistory({
                             </button>
 
                             {revolutLink && (
-                              <button 
-                                onClick={() => handleRevolutClick(order.id, order.totalPrice)}
-                                className="bg-blue-500 hover:bg-blue-600 text-white px-5 py-3 rounded-xl text-sm font-bold transition-colors shadow-sm flex-1 sm:flex-none flex items-center justify-center gap-2"
-                              >
-                                💳 Fizetés Revoluttal
-                              </button>
+                              isMobile ? (
+                                // 📱 MOBILON: Az új lap kikényszerítése (target="_blank") aktiválja a telefon app-nyitó funkcióját!
+                                <a 
+                                  href={revolutLink.trim().replace(/\/$/, '')}
+                                  target="_blank" 
+                                  rel="noopener noreferrer"
+                                  onClick={() => handleFreezeOrder(order.id)}
+                                  className="bg-blue-500 hover:bg-blue-600 text-white px-5 py-3 rounded-xl text-sm font-bold transition-colors shadow-sm flex-1 sm:flex-none flex items-center justify-center gap-2 no-underline"
+                                >
+                                  💳 Fizetés Revoluttal
+                                </a>
+                              ) : (
+                                // 💻 PC-N: Marad a QR kódos gomb
+                                <button 
+                                  onClick={() => {
+                                    const cleanLink = revolutLink.trim().replace(/\/$/, '');
+                                    setQrData({ url: cleanLink, price: order.totalPrice });
+                                    handleFreezeOrder(order.id);
+                                  }}
+                                  className="bg-blue-500 hover:bg-blue-600 text-white px-5 py-3 rounded-xl text-sm font-bold transition-colors shadow-sm flex-1 sm:flex-none flex items-center justify-center gap-2"
+                                >
+                                  💳 Fizetés Revoluttal
+                                </button>
+                              )
                             )}
                           </div>
                         )}
@@ -228,7 +233,8 @@ function OrderHistory({
           <div className="bg-[var(--bg-card)] border border-[var(--border-color)] p-8 rounded-[2rem] shadow-2xl max-w-sm w-full text-center flex flex-col items-center transform transition-all scale-100 opacity-100">
             <h3 className="text-2xl font-black mb-2 text-[var(--text-main)]">Gyors fizetés</h3>
             <p className="text-[var(--text-muted)] font-medium mb-6 text-sm">
-              Nyisd meg a kamera alkalmazást a telefonodon, és olvasd be a QR kódot a pontos összeg ({qrData.price} Ft) kifizetéséhez!
+              Olvasd be a QR kódot a telefonod kamerájával! <br/><br/>
+              <b>⚠️ FONTOS:</b> A pontos összeget (<b><span className="text-[var(--text-main)] text-lg">{qrData.price} Ft</span></b>) neked kell beírnod a Revolut appban, miután megnyílt!
             </p>
             
             <div className="bg-white p-4 rounded-3xl shadow-sm mb-6 border border-gray-100">
