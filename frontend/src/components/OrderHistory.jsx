@@ -35,17 +35,9 @@ function OrderHistory({
   const handleRevolutClick = async (orderId, totalPrice) => {
     if (!revolutLink) return;
     const paymentUrl = `${revolutLink}/${totalPrice}`;
-    
-    // Okos eszközfelismerés (Mobil vagy PC?)
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
-    if (isMobile) {
-      window.open(paymentUrl, '_blank'); // Mobilon egyből megnyitja (app vagy böngésző)
-    } else {
-      setQrData({ url: paymentUrl, price: totalPrice }); // PC-n felugrik a QR kód
-    }
-    
-    // Háttérben befagyasztjuk a rendelést
+    // 1. ELŐSZÖR befagyasztjuk a rendelést a háttérben (hogy biztosan lefusson)
     try {
       const token = localStorage.getItem('sandwichToken');
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/orders/${orderId}/payment-status`, {
@@ -53,14 +45,25 @@ function OrderHistory({
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ paymentInitiated: true })
       });
+      
       if (res.ok) {
         toast.success("Fizetés jelezve! A rendelésed befagyott.");
         if (refreshData) refreshData();
+        
+        // 2. CSAK A SIKERES MENTÉS UTÁN indítjuk a fizetést
+        if (isMobile) {
+          // A _blank eltávolítása engedi, hogy a telefon észrevegye: ez egy app link!
+          window.location.href = paymentUrl; 
+        } else {
+          setQrData({ url: paymentUrl, price: totalPrice }); // PC-n felugrik a QR kód
+        }
       } else {
         const data = await res.json();
         toast.error(data.error || "Hiba történt!");
       }
-    } catch (err) { toast.error("Szerverhiba!"); }
+    } catch (err) { 
+      toast.error("Szerverhiba!"); 
+    }
   };
 
   const revokePayment = async (orderId) => {
