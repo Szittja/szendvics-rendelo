@@ -42,6 +42,7 @@ function App() {
   const [myOrders, setMyOrders] = useState([]);
   const [hasUnpaid, setHasUnpaid] = useState(false);
   const [isOrderingOpen, setIsOrderingOpen] = useState(false);
+  const [serverSettings, setServerSettings] = useState({ isAutoClose: false, isManualClosed: true });
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [timeLeft, setTimeLeft] = useState('');
   const [isEndingSoon, setIsEndingSoon] = useState(false);
@@ -95,21 +96,32 @@ function App() {
   useEffect(() => {
     const checkTimeWindow = () => {
       if (import.meta.env.VITE_TEST_MODE === 'true') {
-        setIsOrderingOpen(true);
-        setIsFeedbackOpen(true);
-        setTimeLeft("Teszt mód aktív (Korlátlan idő)");
-        return;
+        setIsOrderingOpen(true); setIsFeedbackOpen(true);
+        setTimeLeft("Teszt mód"); return;
       }
 
       const now = new Date();
       const day = now.getDay();
       const hours = now.getHours();
       
-      const isOpen = day === 2 || (day === 3 && hours < 10);
+      let isOpen = false;
+      
+      // Az új, letisztult nyitvatartási logika a 12:00-es fail-safe beépítésével
+      if (day === 2) {
+        isOpen = true; // Kedden fixen nyitva
+      } else if (day === 3) {
+        if (serverSettings.isAutoClose !== false) {
+          isOpen = hours < 10; // Automata 10-ig
+        } else {
+          isOpen = serverSettings.isManualClosed === false && hours < 12; // Kézi, max 12-ig!
+        }
+      }
+
       setIsOrderingOpen(isOpen);
       setIsFeedbackOpen((day === 3 && hours >= 12) || day === 4);
 
-      if (isOpen) {
+      // A visszaszámláló ÓRA csak Automata módban és csak Kedd/Szerdán pörögjön
+      if (isOpen && serverSettings.isAutoClose !== false) {
         const target = new Date(now);
         const daysToWednesday = 3 - day;
         target.setDate(now.getDate() + daysToWednesday);
@@ -124,17 +136,17 @@ function App() {
           const formatTime = (num) => num.toString().padStart(2, '0');
           setTimeLeft(`${formatTime(h)}:${formatTime(m)}:${formatTime(s)}`);
           setIsEndingSoon(diff <= 15 * 60 * 1000);
-        } else {
-          setTimeLeft('');
-          setIsEndingSoon(false);
-        }
+        } else { setTimeLeft(''); setIsEndingSoon(false); }
+      } else { 
+        // Manuális módban eltüntetjük az órát (nincs értelme)
+        setTimeLeft(''); setIsEndingSoon(false); 
       }
     }
     
     checkTimeWindow();
     const interval = setInterval(checkTimeWindow, 1000); 
     return () => clearInterval(interval);
-  }, []);
+  }, [serverSettings]);
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('sandwichToken');
@@ -164,6 +176,7 @@ function App() {
       if (res.ok) {
         const data = await res.json();
         setIsVacationMode(data.isVacation);
+        setServerSettings(data); // Ezt a sort adtuk hozzá!
       }
     } catch (error) {
       console.error("Hiba a beállítások betöltésekor", error);

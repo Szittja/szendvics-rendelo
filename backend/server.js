@@ -115,14 +115,30 @@ const getStartOfCurrentWeek = () => {
   return startOfWeek;
 };
 
-const isOrderTimeValid = () => {
+const isOrderTimeValid = async () => {
   if (process.env.TEST_MODE === 'true') return true;
+
+  const settings = await prisma.settings.findFirst();
+  
+  if (settings?.isVacation) return false; 
 
   const nowStr = new Date().toLocaleString("en-US", {timeZone: "Europe/Budapest"});
   const huDate = new Date(nowStr);
   const day = huDate.getDay();
   const hours = huDate.getHours();
-  return day === 2 || (day === 3 && hours < 10);
+
+  if (day === 2) return true; 
+
+  if (day === 3) {
+    if (settings?.isAutoClose !== false) {
+      return hours < 10; // Automata mód: 10:00-kor zár
+    } else {
+      // BIZTONSÁGI HÁLÓ: Manuális mód, DE szerda 12:00-kor könyörtelenül lezár!
+      return settings?.isManualClosed === false && hours < 12; 
+    }
+  }
+
+  return false; 
 };
 
 const checkFeedbackWindow = (req, res, next) => {
@@ -294,28 +310,54 @@ app.post('/api/notifications/send-debtors', authenticateToken, async (req, res) 
 app.get('/api/settings', async (req, res) => {
   try {
     let settings = await prisma.settings.findFirst();
-    if (!settings) settings = await prisma.settings.create({ data: { isVacation: false } });
+    if (!settings) settings = await prisma.settings.create({ data: { isVacation: false, isAutoClose: false, isManualClosed: true } });
     res.json(settings);
   } catch (error) { res.status(500).json({ error: "Hiba a beállítások lekérésekor." }); }
 });
 
 app.put('/api/settings', authenticateToken, isAdmin, async (req, res) => {
   try {
-    const { isVacation, revolutLink } = req.body;
+    const { isVacation, revolutLink, isAutoClose, isManualClosed } = req.body;
     let settings = await prisma.settings.findFirst();
     
+    const updateData = { 
+      isVacation: Boolean(isVacation), 
+      revolutLink: revolutLink || null,
+      isAutoClose: isAutoClose !== undefined ? Boolean(isAutoClose) : (settings ? settings.isAutoClose : false),
+      isManualClosed: isManualClosed !== undefined ? Boolean(isManualClosed) : (settings ? settings.isManualClosed : true)
+    };
+
     if (settings) {
-      settings = await prisma.settings.update({ 
-        where: { id: settings.id }, 
-        data: { isVacation: Boolean(isVacation), revolutLink: revolutLink || null } 
-      });
+      settings = await prisma.settings.update({ where: { id: settings.id }, data: updateData });
     } else {
-      settings = await prisma.settings.create({ 
-        data: { isVacation: Boolean(isVacation), revolutLink: revolutLink || null } 
-      });
+      settings = await prisma.settings.create({ data: updateData });
     }
     res.json(settings);
   } catch (error) { res.status(500).json({ error: "Hiba a beállítások mentésekor." }); }
+});
+
+// --- SZABADSÁG VÉDELEM VÉGPONTOK ---
+app.get('/api/admin/active-orders-status', authenticateToken, isAdmin, async (req, res) => {
+  try {
+    const activeOrders = await prisma.order.findMany({ include: { user: true, items: true } });
+    const paidOrders = activeOrders.filter(order => order.paymentInitiated === true || order.isPaid === true);
+    res.json({ totalCount: activeOrders.length, paidCount: paidOrders.length, paidOrders: paidOrders });
+  } catch (error) { res.status(500).json({ error: "Hiba az aktív rendelések ellenőrzésekor." }); }
+});
+
+app.delete('/api/admin/delete-active-orders', authenticateToken, isAdmin, async (req, res) => {
+  try {
+    const paidOrders = await prisma.order.findMany({
+      where: { OR: [ { paymentInitiated: true }, { isPaid: true } ] }
+    });
+
+    if (paidOrders.length > 0) {
+      return res.status(400).json({ error: `⚠️ TÖRLÉS MEGSZAKÍTVA! ${paidOrders.length} db kifizetett rendelés van a rendszerben!`, paidOrders });
+    }
+
+    const result = await prisma.order.deleteMany({});
+    res.json({ message: `Minden aktív rendelés (${result.count} db) sikeresen törölve!` });
+  } catch (error) { res.status(500).json({ error: "Hiba a rendelések törlésekor." }); }
 });
 
 app.post('/api/register', validateData(registerSchema), async (req, res) => {
@@ -501,7 +543,7 @@ app.put('/api/admin/sandwiches/:id', authenticateToken, isAdmin, validateData(sa
       data: { name, price: parseInt(price), isActive: Boolean(isActive) }
     });
 
-    if (!isActive && isOrderTimeValid()) {
+    if (!isActive && (await isOrderTimeValid())) {
       const startOfWeek = getStartOfCurrentWeek();
       const affectedItems = await prisma.orderItem.findMany({ 
         where: { sandwichId: sandwichId, order: { createdAt: { gte: startOfWeek } } } 
@@ -586,7 +628,7 @@ app.put('/api/admin/orders/:id/pay', authenticateToken, isAdmin, async (req, res
 
 app.post('/api/orders', authenticateToken, validateData(orderSchema), async (req, res) => {
   try {
-    if (!isOrderTimeValid()) return res.status(403).json({ error: "Rendelést csak kedden, vagy szerdán délelőtt 10:00-ig lehet leadni!" });
+    if (!(await isOrderTimeValid())) return res.status(403).json({ error: "Rendelést csak kedden, vagy szerdán délelőtt 10:00-ig lehet leadni!" });
     
     const userId = req.user.id; 
     const { items } = req.body; 
@@ -655,7 +697,7 @@ app.get('/api/orders/user/:userId', authenticateToken, async (req, res) => {
 
 app.put('/api/order-items/:id', authenticateToken, async (req, res) => {
   try {
-    if (!isOrderTimeValid()) return res.status(403).json({ error: "Módosítani csak szerda 10:00-ig lehet!" });
+    if (!(await isOrderTimeValid())) return res.status(403).json({ error: "Módosítani csak szerda 10:00-ig lehet!" });
     const itemId = parseInt(req.params.id);
     const { newQuantity } = req.body;
 
@@ -689,7 +731,7 @@ app.put('/api/order-items/:id', authenticateToken, async (req, res) => {
 
 app.delete('/api/orders/:id', authenticateToken, async (req, res) => {
   try {
-    if (!isOrderTimeValid()) return res.status(403).json({ error: "Törölni csak szerda 10:00-ig lehet!" });
+    if (!(await isOrderTimeValid())) return res.status(403).json({ error: "Törölni csak szerda 10:00-ig lehet!" });
     const orderId = parseInt(req.params.id);
 
     const order = await prisma.order.findUnique({ where: { id: orderId } });

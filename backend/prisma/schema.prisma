@@ -52,6 +52,8 @@ model Settings {
   id         Int     @id @default(1)
   isVacation Boolean @default(false)
   revolutLink  String?
+  isAutoClose     Boolean  @default(false)
+  isManualClosed  Boolean  @default(true)
 }
 
 model PushSubscription {

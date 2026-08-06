@@ -215,23 +215,60 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
             <h3 className="text-xl sm:text-2xl font-black mb-6 mt-0 flex items-center gap-4 uppercase tracking-tight text-[var(--text-main)]">
               ⚙️ Rendszer Beállítások
             </h3>
-            <div className="p-6 sm:p-8 rounded-[2rem] border shadow-sm bg-[var(--bg-card)] border-[var(--border-color)]">
-              <label className="block text-sm font-bold text-[var(--text-main)] mb-2">Revolut Fizetési Link (Opcionális)</label>
-              <div className="flex flex-col sm:flex-row gap-4">
-                <input 
-                  type="text" 
-                  placeholder="pl. https://revolut.me/te_neved"
-                  value={adminSettings.revolutLink || ''}
-                  onChange={e => setAdminSettings({...adminSettings, revolutLink: e.target.value})}
-                  className="flex-1 p-4 rounded-xl border font-medium focus:ring-2 focus:ring-[var(--brand-primary)] outline-none bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-main)]"
-                />
+            <div className="p-6 sm:p-8 rounded-[2rem] border shadow-sm bg-[var(--bg-card)] border-[var(--border-color)] flex flex-col gap-6">
+              
+              {/* 1. Revolut Link (Gomb nélkül) */}
+              <div>
+                <label className="block text-sm font-bold text-[var(--text-main)] mb-2">Revolut Fizetési Link (Opcionális)</label>
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <input 
+                    type="text" 
+                    placeholder="pl. https://revolut.me/te_neved"
+                    value={adminSettings.revolutLink || ''}
+                    onChange={e => setAdminSettings({...adminSettings, revolutLink: e.target.value})}
+                    className="flex-1 p-4 rounded-xl border font-medium focus:ring-2 focus:ring-[var(--brand-primary)] outline-none bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-main)]"
+                  />
+                </div>
+              </div>
+
+              {/* 2. Rendelési időszak felülbírálása */}
+              <div className="border-t border-[var(--border-color)] pt-6">
+                <h4 className="text-sm font-bold text-[var(--text-main)] mb-3 flex items-center gap-2">
+                  🕒 Szerdai zárás felülbírálása (A keddi nyitás mindig automatikus!)
+                </h4>
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <button 
+                    onClick={() => setAdminSettings({...adminSettings, isAutoClose: !adminSettings.isAutoClose})}
+                    className={`flex-1 py-3 px-4 rounded-xl font-bold shadow-sm transition-all ${adminSettings.isAutoClose ? 'bg-emerald-500 hover:bg-emerald-600 text-white' : 'bg-[var(--bg-input)] text-[var(--text-main)] border border-[var(--border-color)]'}`}
+                  >
+                    {adminSettings.isAutoClose ? 'Szerdai zárás: Automata (10:00) ⏰' : 'Szerdai zárás: Kézi vezérlés ⚠️'}
+                  </button>
+                  
+                  {!adminSettings.isAutoClose && (
+                    <button 
+                      onClick={() => setAdminSettings({...adminSettings, isManualClosed: !adminSettings.isManualClosed})}
+                      className={`flex-1 py-3 px-4 rounded-xl font-bold text-white shadow-sm transition-all ${adminSettings.isManualClosed ? 'bg-red-500 hover:bg-red-600' : 'bg-emerald-500 hover:bg-emerald-600'}`}
+                    >
+                      {adminSettings.isManualClosed ? 'Szerdai állapot: LEZÁRVA 🔒' : 'Szerdai állapot: NYITVA 🔓'}
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-[var(--text-muted)] mt-2 font-medium">
+                  A rendszer kedden mindenképp kinyit. Ha Kézi vezérlésen vagy, szerdán reggel neked kell a zöld "NYITVA" állapotba kattintanod. <br/>
+                  <b>Védelem:</b> Ha elfelejted lezárni, a rendszer szerda 12:00-kor automatikusan kikapcsolja a rendelés lehetőségét!
+                </p>
+              </div>
+
+              {/* 3. KÖZÖS MENTÉS GOMB */}
+              <div className="border-t border-[var(--border-color)] pt-6 flex justify-end">
                 <button 
                   onClick={handleSaveSettings}
                   className="bg-[var(--action-primary)] hover:bg-[var(--action-hover)] text-white py-4 px-8 rounded-xl font-bold shadow-sm transition-all whitespace-nowrap"
                 >
-                  Mentés
+                  💾 Összes beállítás mentése
                 </button>
               </div>
+
             </div>
           </div>
 
@@ -359,7 +396,7 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
                             }} 
                             className={`flex-1 sm:flex-none text-white py-2 px-4 rounded-xl text-sm font-bold transition-all shadow-sm ${order.isPaid ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'}`}
                           >
-                            {order.isPaid ? '✅ Fizetve (Kattints a visszavonáshoz)' : '⏳ Tartozik'}
+                            {order.isPaid ? '✅ Fizetve' : '⏳ Tartozik'}
                           </button>
                         )}
                         
@@ -369,7 +406,7 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
                           className="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center flex-1 sm:flex-none"
                           title="Rendelés törlése"
                         >
-                          🗑️
+                          Törlés 🗑️
                         </button>
                       </div>
                     </div>
@@ -451,7 +488,7 @@ function AdminDashboard({ user, sandwiches, loadSandwiches }) {
                             className="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center justify-center"
                             title="Szendvics törlése"
                           >
-                            🗑️
+                            🗑️ Törlés
                           </button>
                         </div>
                       </div>
