@@ -351,7 +351,9 @@ app.put('/api/settings', authenticateToken, isAdmin, async (req, res) => {
 app.post('/api/register', validateData(registerSchema), async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await prisma.user.findFirst({
+      where: { email: { equals: email.trim(), mode: 'insensitive' } }
+      });
     if (existingUser) return res.status(400).json({ error: "Ezzel az email címmel már regisztráltak!" });
     
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -363,7 +365,9 @@ app.post('/api/register', validateData(registerSchema), async (req, res) => {
 app.post('/api/login', validateData(loginSchema), async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: email.trim(), mode: 'insensitive' } }
+      });
     if (!user) return res.status(401).json({ error: "Hibás email vagy jelszó!" });
     
     const passwordMatch = await bcrypt.compare(password, user.password);
