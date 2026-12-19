@@ -247,23 +247,23 @@ function App() {
   }
 
   const submitOrder = async () => {
-      setIsSubmittingOrder(true); 
-      try {
-        const items = cart.map(item => ({ sandwichId: item.sandwichId, quantity: item.quantity }))
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/orders`, {
-          method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ items }) 
-        })
-        const data = await res.json()
-        if (res.ok) {
-          toast.success(data.message);
-          clearCart();
-          loadMyOrders(user.id)
-        } else {
-          if (res.status === 401 || res.status === 403) handleLogout(true);
-          toast.error(data.error); 
-        }
-      } finally { setIsSubmittingOrder(false); }
-    }
+    setIsSubmittingOrder(true); 
+    try {
+      const items = cart.map(item => ({ sandwichId: item.sandwichId, quantity: item.quantity }))
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/orders`, {
+        method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ items }) 
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(data.message);
+        clearCart();
+        loadMyOrders(user.id)
+      } else {
+        if (res.status === 401 || res.status === 403) handleLogout(true);
+        toast.error(data.error); 
+      }
+    } finally { setIsSubmittingOrder(false); }
+  }
 
   const updateOrderItem = async (itemId, newQuantity) => {
     const res = await fetch(`${import.meta.env.VITE_API_URL}/api/order-items/${itemId}`, {
@@ -320,15 +320,24 @@ function App() {
   }
 
   const subscribeToPush = async () => {
+    // 1. Támogatja-e a böngésző a legalapvetőbb funkciókat?
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-      toast.error("A böngésződ sajnos nem támogatja a push értesítéseket!");
+      toast.error("Ebből a böngészőből nem lehet feliratkozni! (Használj Chrome-ot, iOS-en pedig a Safariból add a Főképernyőhöz!)");
       return;
     }
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') {
-      toast.error("Nem adtál engedélyt az értesítésekre, így nem tudunk szólni!");
+
+    // 2. Engedély kérése a felhasználótól
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        toast.error("Nem adtál engedélyt az értesítésekre, így nem tudunk szólni!");
+        return;
+      }
+    } catch (error) {
+      toast.error("Hiba az engedély kérésekor! Próbáld meg Chrome-ból telepíteni az alkalmazást.");
       return;
     }
+
     try {
       const registration = await navigator.serviceWorker.ready;
       const existingSubscription = await registration.pushManager.getSubscription();

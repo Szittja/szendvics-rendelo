@@ -156,42 +156,17 @@ const checkFeedbackWindow = (req, res, next) => {
   next();
 };
 
-const cron = require('node-cron');
-
-cron.schedule('0 11 * * *', async () => {
-  console.log('🧹 Napi automatikus takarítás elindult (11:00)...');
+const cleanupOldOrders = async () => {
   try {
-    const threeDaysAgo = new Date();
-    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-
-    await prisma.orderItem.deleteMany({
-      where: {
-        order: {
-          isPaid: true,
-          createdAt: { lt: threeDaysAgo }
-        }
-      }
-    });
-
-    const deleted = await prisma.order.deleteMany({
-      where: {
-        isPaid: true,
-        createdAt: { lt: threeDaysAgo }
-      }
-    });
-
-    if (deleted.count > 0) {
-      console.log(`✅ Adatbázis karbantartás: ${deleted.count} régi (3+ napos), kifizetett rendelés végleg törölve.`);
-    } else {
-      console.log('🧹 Nem volt törölhető (3 napnál régebbi, kifizetett) rendelés az adatbázisban.');
-    }
-  } catch (err) {
-    console.error("Hiba a karbantartás során:", err);
-  }
-}, {
-  scheduled: true,
-  timezone: "Europe/Budapest" 
-});
+    const oneWeekAgo = new Date();
+    oneWeekAgo.setDate(oneWeekAgo.getDate() - 3);
+    await prisma.orderItem.deleteMany({ where: { order: { createdAt: { lt: oneWeekAgo }, isPaid: true } } });
+    const deleted = await prisma.order.deleteMany({ where: { createdAt: { lt: oneWeekAgo }, isPaid: true } });
+    if (deleted.count > 0) console.log(`🧹 Adatbázis karbantartás: ${deleted.count} régi, kifizetett rendelés törölve.`);
+  } catch (err) { console.error("Hiba a karbantartás során:", err); }
+};
+cleanupOldOrders();
+setInterval(cleanupOldOrders, 24 * 60 * 60 * 1000); 
 
 app.get('/api/ping', async (req, res) => { 
   try {
@@ -256,7 +231,8 @@ app.post('/api/admin/notifications/send', authenticateToken, isAdmin, async (req
         await webpush.sendNotification(pushConfig, payload);
         successCount++;
       } catch (err) {
-        if (err.statusCode === 410 || err.statusCode === 404) {
+        // Ha a Google/Apple visszadobja (pl. a user letiltotta az értesítést), töröljük az adatbázisból
+        if (err.statusCode === 410 || err.statusCode === 404 || err.statusCode ===403) {
           await prisma.pushSubscription.delete({ where: { id: sub.id } });
         }
       }
@@ -363,7 +339,9 @@ app.delete('/api/admin/delete-active-orders', authenticateToken, isAdmin, async 
 app.post('/api/register', validateData(registerSchema), async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await prisma.user.findFirst({
+      where: { email: { equals: email.trim(), mode: 'insensitive' } }
+      });
     if (existingUser) return res.status(400).json({ error: "Ezzel az email címmel már regisztráltak!" });
     
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -375,7 +353,9 @@ app.post('/api/register', validateData(registerSchema), async (req, res) => {
 app.post('/api/login', validateData(loginSchema), async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: email.trim(), mode: 'insensitive' } }
+      });
     if (!user) return res.status(401).json({ error: "Hibás email vagy jelszó!" });
     
     const passwordMatch = await bcrypt.compare(password, user.password);
